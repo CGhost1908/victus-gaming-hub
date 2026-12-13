@@ -35,7 +35,7 @@ have **not** been tried; use it on them at your own risk. To see your board:
 Paste into PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/CGhost1908/victus-hub/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/CGhost1908/victus-gaming-hub/main/install.ps1 | iex
 ```
 
 It asks for administrator rights, downloads the latest release, checks it,
@@ -43,7 +43,7 @@ copies it to `C:\Program Files\VictusHub`, adds a Start menu entry and starts it
 at log-on.
 
 Or download `victushub.exe` from
-[Releases](https://github.com/CGhost1908/victus-hub/releases/latest) and run it.
+[Releases](https://github.com/CGhost1908/victus-gaming-hub/releases/latest) and run it.
 Turning on **Start with Windows** in Settings then installs it.
 
 The exe is not code signed, so Windows SmartScreen may warn about it
@@ -101,7 +101,7 @@ set in steps of 100 RPM, and a graphics mode switch needs a restart.
 Only if you no longer want **this** app. This does not touch OMEN Gaming Hub.
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/CGhost1908/victus-hub/main/install.ps1))) -Remove
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/CGhost1908/victus-gaming-hub/main/install.ps1))) -Remove
 ```
 
 Settings stay in `%APPDATA%\VictusHub`.

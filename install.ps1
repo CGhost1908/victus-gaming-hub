@@ -1,13 +1,13 @@
 # Installs Victus Gaming Hub: Program Files, a Start menu entry and start at log-on.
 #
-#   irm https://raw.githubusercontent.com/CGhost1908/victus-hub/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/CGhost1908/victus-gaming-hub/main/install.ps1 | iex
 #
 # From a cloned repository it installs your own build if there is one.
 # -Remove undoes the installation.
 param([switch]$Remove)
 $ErrorActionPreference = 'Stop'
 
-$repo = 'CGhost1908/victus-hub'
+$repo = 'CGhost1908/victus-gaming-hub'
 $script = "https://raw.githubusercontent.com/$repo/main/install.ps1"
 $release = "https://github.com/$repo/releases/latest/download"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
