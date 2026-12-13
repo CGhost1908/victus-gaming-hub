@@ -1,0 +1,175 @@
+//! Every visible text, in one place.
+
+macro_rules! texts {
+    ($($name:ident: $text:literal;)*) => {
+        #[derive(Clone, Copy, Debug)]
+        pub enum Text {
+            $($name,)*
+        }
+
+        impl Text {
+            pub fn get(self) -> &'static str {
+                match self {
+                    $(Text::$name => $text,)*
+                }
+            }
+        }
+    };
+}
+
+/// Replaces each `{}` in turn with the next value.
+pub fn fill(template: &str, values: &[&str]) -> String {
+    let mut parts = template.split("{}");
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for (i, part) in parts.enumerate() {
+        out.push_str(values.get(i).copied().unwrap_or_default());
+        out.push_str(part);
+    }
+    out
+}
+
+texts! {
+    // Screens
+    Panel: "Dashboard";
+    Hardware: "Hardware";
+    Performance: "Performance";
+    KeyboardLight: "Keyboard light";
+    System: "System";
+    Settings: "Settings";
+    // Modes and fans
+    Eco: "Eco";
+    Balanced: "Balanced";
+    NoMode: "No mode selected";
+    Auto: "Auto";
+    Max: "Max";
+    Curve: "Curve";
+    Manual: "Manual";
+    FanAuto: "Fans auto";
+    FanMax: "Fans max";
+    FanIsAuto: "Fans: auto";
+    FanIsMax: "Fans: max";
+    FanIsCurve: "Fans: custom curve";
+    FanIsManual: "Fans: manual";
+    CpuFan: "CPU fan";
+    GpuFan: "GPU fan";
+    FanTarget: "{}: {} RPM target";
+    // Messages
+    ErrorPrefix: "Error: {}";
+    NoPawnIo: "PawnIO driver not found, so the chassis sensor is used for CPU temperature";
+    SaveFailed: "Could not save settings: {}";
+    ThemeChanged: "Theme: {}";
+    GraphicsSaved: "Graphics mode saved; it applies after a restart";
+    GraphicsConfirm: "Change the graphics mode? It takes effect after you restart the computer.";
+    LightOn: "Keyboard light: on";
+    LightOff: "Keyboard light: off";
+    ColorChanged: "Keyboard colour changed";
+    WinKeyFailed: "Could not lock the Windows key";
+    SwitchOn: "{}: on";
+    SwitchOff: "{}: off";
+    ToBattery: "Running on battery";
+    ToCharger: "Charger connected";
+    // Tray
+    OpenHub: "Open Victus Gaming Hub";
+    MaxFan: "Max fan";
+    Exit: "Exit";
+    TipMax: " + max fan";
+    TipCurve: " + fan curve";
+    TipManual: " + manual fan";
+    // Panel
+    Processor: "PROCESSOR";
+    GraphicsCard: "GRAPHICS";
+    Load: "Load";
+    Power: "Power";
+    Clock: "Clock";
+    Memory: "MEMORY";
+    Fans: "FANS";
+    Network: "NETWORK";
+    BatteryTitle: "BATTERY";
+    Total: "Total";
+    Download: "Download";
+    Upload: "Upload";
+    State: "State";
+    PluggedIn: "Plugged in";
+    OnBattery: "On battery";
+    Quick: "QUICK SETTINGS";
+    ChassisSensor: "Chassis sensor";
+    DiskFree: "Disk C: free";
+    GraphicsMode: "Graphics mode";
+    Hybrid: "Hybrid";
+    Discrete: "Discrete (NVIDIA)";
+    Other: "Other";
+    CoreTemps: "CORE TEMPERATURES";
+    NoCores: "Core temperatures need the PawnIO driver";
+    // Performance
+    ModeTitle: "PERFORMANCE MODE";
+    FanTitle: "FAN CONTROL";
+    PerFan: "Per-fan control →";
+    CurveTitle: "FAN CURVE (RPM / °C)";
+    Now: "now {}°";
+    Chassis: "Chassis";
+    FanLimit: "Fan limit";
+    // Hardware
+    OfMax: "{}% of max";
+    Limit: "max {}";
+    FreeGb: "{} GB free";
+    TotalGb: "{} GB total";
+    PluggedShort: "plugged in";
+    BatteryShort: "on battery";
+    Adapter: "ADAPTER";
+    Connected: "Connected";
+    Missing: "None";
+    LoadShort: "load {}%";
+    ManualTarget: "{} manual target";
+    // Keyboard
+    KeyboardTitle: "KEYBOARD";
+    ColorTitle: "COLOUR";
+    LightIsOn: "Light on";
+    LightIsOff: "Light off";
+    ColorUnreadable: "Could not read the colour table";
+    // System
+    GraphicsModeTitle: "GRAPHICS MODE";
+    NoGraphics: "Graphics mode could not be read.";
+    Charge: "Charge";
+    Health: "Health";
+    Capacity: "Capacity";
+    AdapterRow: "Adapter";
+    Charging: "Charging · {} W";
+    Discharging: "On battery · {} W";
+    SystemInfo: "SYSTEM INFORMATION";
+    Model: "Model";
+    CpuRow: "Processor";
+    GpuRow: "Graphics card";
+    MemoryRow: "Memory";
+    SystemDisk: "System disk";
+    DiskValue: "{} GB free / {} GB";
+    AdapterOk: "Enough power";
+    AdapterLow: "Adapter too weak";
+    AdapterBattery: "On battery";
+    AdapterFault: "Adapter fault";
+    Unknown: "Unknown";
+    // Settings
+    ThemeTitle: "THEME";
+    ThemeBlue: "Ice blue";
+    ThemeFire: "Fire";
+    ThemeNeon: "Neon";
+    ThemeGreen: "Venom green";
+    Behaviour: "BEHAVIOUR";
+    WinKeyLock: "Windows key lock";
+    PowerSync: "Sync Windows power mode";
+    BatteryEco: "Eco on battery";
+    BatteryLight: "Keyboard light off on battery";
+    Hotkeys: "HOTKEYS";
+    MaxFanToggle: "Toggle max fan";
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fills_placeholders_in_order() {
+        assert_eq!(fill("{}: {} RPM", &["CPU", "3000"]), "CPU: 3000 RPM");
+        assert_eq!(fill("{}% of max", &["56"]), "56% of max");
+        assert_eq!(fill("plain", &[]), "plain");
+    }
+}

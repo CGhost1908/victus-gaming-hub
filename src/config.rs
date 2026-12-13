@@ -1,0 +1,269 @@
+//! Settings stored as `key=value` lines. Unknown or broken lines are ignored.
+
+use crate::curve::{Curve, LEVEL_MIN};
+use crate::protocol::{FAN_LEVEL_CEILING, Mode};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Theme {
+    #[default]
+    Blue,
+    Fire,
+    Neon,
+    Green,
+}
+
+impl Theme {
+    pub const ALL: [Theme; 4] = [Theme::Blue, Theme::Fire, Theme::Neon, Theme::Green];
+
+    pub fn key(self) -> &'static str {
+        ["blue", "fire", "neon", "green"][self as usize]
+    }
+
+    /// Main and second colour as 0xRRGGBB.
+    pub fn colors(self) -> (u32, u32) {
+        match self {
+            Theme::Blue => (0x00F0F0, 0x1446FF),
+            Theme::Fire => (0xFF1E00, 0xFFD200),
+            Theme::Neon => (0x7A00FF, 0xFF0099),
+            Theme::Green => (0x6CFF00, 0x00E67A),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum FanControl {
+    #[default]
+    Auto,
+    Max,
+    Curve,
+    /// Fixed level per fan, set on the hardware screen.
+    Manual,
+}
+
+/// On/off settings, shown as switches.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Switch {
+    /// Swallow the Windows keys while gaming.
+    WinKeyLock,
+    /// Follow the performance mode with the Windows power mode.
+    PowerSync,
+    /// Use Eco while on battery.
+    BatteryEco,
+    /// Turn the keyboard light off while on battery.
+    BatteryLightOff,
+}
+
+impl Switch {
+    pub const ALL: [Switch; 4] = [
+        Switch::WinKeyLock,
+        Switch::PowerSync,
+        Switch::BatteryEco,
+        Switch::BatteryLightOff,
+    ];
+
+    fn key(self) -> &'static str {
+        match self {
+            Switch::WinKeyLock => "winkey_lock",
+            Switch::PowerSync => "power_sync",
+            Switch::BatteryEco => "battery_eco",
+            Switch::BatteryLightOff => "battery_light_off",
+        }
+    }
+
+    fn bit(self) -> u8 {
+        1 << (self as u8)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Config {
+    pub theme: Theme,
+    pub mode: Option<Mode>,
+    pub fan: FanControl,
+    pub curve: Curve,
+    /// Manual levels for [CPU fan, GPU fan], in hundreds of RPM.
+    pub manual: [u8; 2],
+    /// Bit set of `Switch`es; read and change it with `is_on` and `with`.
+    pub switches: u8,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            theme: Theme::default(),
+            mode: None,
+            fan: FanControl::default(),
+            curve: Curve::default(),
+            manual: [30, 30],
+            switches: Switch::PowerSync.bit(),
+        }
+    }
+}
+
+const MODES: [(&str, Mode); 3] = [
+    ("eco", Mode::Eco),
+    ("balanced", Mode::Balanced),
+    ("performance", Mode::Performance),
+];
+const FANS: [(&str, FanControl); 4] = [
+    ("auto", FanControl::Auto),
+    ("max", FanControl::Max),
+    ("curve", FanControl::Curve),
+    ("manual", FanControl::Manual),
+];
+
+fn valid_level(level: u8) -> bool {
+    (LEVEL_MIN..=FAN_LEVEL_CEILING).contains(&level)
+}
+
+fn parse_manual(value: &str) -> Option<[u8; 2]> {
+    let (cpu, gpu) = value.split_once(',')?;
+    let levels = [cpu.trim().parse().ok()?, gpu.trim().parse().ok()?];
+    levels
+        .iter()
+        .all(|&level| valid_level(level))
+        .then_some(levels)
+}
+
+fn lookup<T: Copy>(table: &[(&str, T)], name: &str) -> Option<T> {
+    table
+        .iter()
+        .find(|(key, _)| *key == name)
+        .map(|&(_, value)| value)
+}
+
+fn name_of<T: PartialEq>(table: &[(&'static str, T)], value: T) -> Option<&'static str> {
+    table
+        .iter()
+        .find(|(_, item)| *item == value)
+        .map(|&(key, _)| key)
+}
+
+fn parse_curve(value: &str) -> Option<Curve> {
+    let levels: Vec<u8> = value
+        .split(',')
+        .map(|part| part.trim().parse().ok())
+        .collect::<Option<_>>()?;
+    let levels: [u8; 5] = levels.try_into().ok()?;
+    let valid = levels.windows(2).all(|pair| pair[0] <= pair[1])
+        && levels.iter().all(|&level| valid_level(level));
+    valid.then_some(Curve { levels })
+}
+
+impl Config {
+    pub fn is_on(self, switch: Switch) -> bool {
+        self.switches & switch.bit() != 0
+    }
+
+    pub fn with(self, switch: Switch, on: bool) -> Config {
+        let switches = if on {
+            self.switches | switch.bit()
+        } else {
+            self.switches & !switch.bit()
+        };
+        Config { switches, ..self }
+    }
+
+    fn apply(self, key: &str, value: &str) -> Config {
+        if let Some(switch) = Switch::ALL.into_iter().find(|s| s.key() == key) {
+            return match value {
+                "on" => self.with(switch, true),
+                "off" => self.with(switch, false),
+                _ => self,
+            };
+        }
+        match key {
+            "theme" => Config {
+                theme: Theme::ALL
+                    .into_iter()
+                    .find(|t| t.key() == value)
+                    .unwrap_or(self.theme),
+                ..self
+            },
+            "mode" => Config {
+                mode: lookup(&MODES, value),
+                ..self
+            },
+            "fan" => Config {
+                fan: lookup(&FANS, value).unwrap_or(self.fan),
+                ..self
+            },
+            "curve" => Config {
+                curve: parse_curve(value).unwrap_or(self.curve),
+                ..self
+            },
+            "manual" => Config {
+                manual: parse_manual(value).unwrap_or(self.manual),
+                ..self
+            },
+            _ => self,
+        }
+    }
+
+    pub fn parse(text: &str) -> Config {
+        text.lines()
+            .filter_map(|line| line.split_once('='))
+            .fold(Config::default(), |config, (key, value)| {
+                config.apply(key.trim(), value.trim())
+            })
+    }
+
+    pub fn to_text(self) -> String {
+        let [a, b, c, d, e] = self.curve.levels;
+        let [cpu, gpu] = self.manual;
+        let mut text = format!(
+            "theme={}\nmode={}\nfan={}\ncurve={a},{b},{c},{d},{e}\nmanual={cpu},{gpu}\n",
+            self.theme.key(),
+            self.mode
+                .and_then(|mode| name_of(&MODES, mode))
+                .unwrap_or("none"),
+            name_of(&FANS, self.fan).unwrap_or("auto"),
+        );
+        for switch in Switch::ALL {
+            let state = if self.is_on(switch) { "on" } else { "off" };
+            text.push_str(&format!("{}={state}\n", switch.key()));
+        }
+        text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_settings_load_back() {
+        let config = Config {
+            theme: Theme::Neon,
+            mode: Some(Mode::Performance),
+            fan: FanControl::Manual,
+            curve: Curve {
+                levels: [20, 25, 30, 40, 50],
+            },
+            manual: [24, 40],
+            ..Config::default()
+        }
+        .with(Switch::WinKeyLock, true)
+        .with(Switch::PowerSync, false);
+        assert_eq!(Config::parse(&config.to_text()), config);
+    }
+
+    #[test]
+    fn broken_or_unsafe_values_fall_back_to_defaults() {
+        let text = "theme=pink\nmode=turbo\ncurve=50,40,30,20,10\ncurve=1,2\nmanual=5,99\nwinkey_lock=maybe\nnoise";
+        assert_eq!(Config::parse(text), Config::default());
+    }
+
+    #[test]
+    fn switches_are_independent() {
+        let config = Config::default().with(Switch::BatteryEco, true);
+        assert!(config.is_on(Switch::BatteryEco));
+        assert!(config.is_on(Switch::PowerSync));
+        assert!(!config.is_on(Switch::WinKeyLock));
+        assert!(
+            !config
+                .with(Switch::BatteryEco, false)
+                .is_on(Switch::BatteryEco)
+        );
+    }
+}

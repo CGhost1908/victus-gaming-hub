@@ -1,0 +1,93 @@
+//! What the user can ask for, and the text key that names each thing.
+
+use victushub::config::{FanControl, Switch, Theme};
+use victushub::protocol::Mode;
+use victushub::text::Text;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Screen {
+    #[default]
+    Panel,
+    Hardware,
+    Performance,
+    Light,
+    System,
+    Settings,
+}
+
+impl Screen {
+    pub const ALL: [Screen; 6] = [
+        Screen::Panel,
+        Screen::Hardware,
+        Screen::Performance,
+        Screen::Light,
+        Screen::System,
+        Screen::Settings,
+    ];
+
+    pub fn text(self) -> Text {
+        match self {
+            Screen::Panel => Text::Panel,
+            Screen::Hardware => Text::Hardware,
+            Screen::Performance => Text::Performance,
+            Screen::Light => Text::KeyboardLight,
+            Screen::System => Text::System,
+            Screen::Settings => Text::Settings,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Command {
+    Screen(Screen),
+    Mode(Mode),
+    Fan(FanControl),
+    Theme(Theme),
+    Graphics(u8),
+    Backlight(bool),
+    Color([u8; 3]),
+    /// 0 = CPU fan, 1 = GPU fan.
+    SelectFan(usize),
+    FanStep(usize, i8),
+    Switch(Switch, bool),
+}
+
+pub fn mode_text(mode: Mode) -> Text {
+    match mode {
+        Mode::Eco => Text::Eco,
+        Mode::Balanced => Text::Balanced,
+        Mode::Performance => Text::Performance,
+    }
+}
+
+pub fn fan_text(fan: usize) -> Text {
+    [Text::CpuFan, Text::GpuFan][fan.min(1)]
+}
+
+pub fn theme_text(theme: Theme) -> Text {
+    match theme {
+        Theme::Blue => Text::ThemeBlue,
+        Theme::Fire => Text::ThemeFire,
+        Theme::Neon => Text::ThemeNeon,
+        Theme::Green => Text::ThemeGreen,
+    }
+}
+
+pub fn switch_text(switch: Switch) -> Text {
+    match switch {
+        Switch::WinKeyLock => Text::WinKeyLock,
+        Switch::PowerSync => Text::PowerSync,
+        Switch::BatteryEco => Text::BatteryEco,
+        Switch::BatteryLightOff => Text::BatteryLight,
+    }
+}
+
+pub fn adapter_text(status: u8) -> Text {
+    match status {
+        1 => Text::AdapterOk,
+        2 => Text::AdapterLow,
+        3 => Text::AdapterBattery,
+        4 => Text::AdapterFault,
+        _ => Text::Unknown,
+    }
+}

@@ -1,0 +1,303 @@
+//! The main window. It exists only while open, so the tray stays small.
+
+use std::cell::{Cell, RefCell};
+
+use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
+use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
+use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::{HSTRING, Result, w};
+
+use victushub::layout::fit_scale;
+use victushub::text::Text;
+
+use crate::app::{App, Command};
+use crate::gdip::{Canvas, Session};
+use crate::sampler::{Sampler, WM_SAMPLE};
+use crate::tray::{self, with_app};
+use crate::view::{self, Art};
+
+/// Retries a click that arrived while the app was inside a BIOS call.
+const TIMER_RETRY: usize = 1;
+const RETRY_MS: u32 = 30;
+const STYLE: WINDOW_STYLE =
+    WINDOW_STYLE(WS_OVERLAPPED.0 | WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0);
+
+/// Field order matters: images must be freed before the GDI+ session.
+struct Resources {
+    art: Art,
+    _session: Session,
+}
+
+thread_local! {
+    static WINDOW: Cell<HWND> = const { Cell::new(HWND(std::ptr::null_mut())) };
+    static RESOURCES: RefCell<Option<Resources>> = const { RefCell::new(None) };
+    static DRAG: Cell<Option<usize>> = const { Cell::new(None) };
+    static SAMPLER: RefCell<Option<Sampler>> = const { RefCell::new(None) };
+    static PENDING: Cell<Option<LPARAM>> = const { Cell::new(None) };
+}
+
+pub fn redraw() {
+    let window = WINDOW.get();
+    if !window.is_invalid() {
+        // Nothing to do if the window is already going away.
+        let _ = unsafe { InvalidateRect(Some(window), None, false) };
+    }
+}
+
+fn reload_art() {
+    let Some(theme) = with_app(|app| app.config.theme) else {
+        return;
+    };
+    RESOURCES.with_borrow_mut(|resources| {
+        if let Some(resources) = resources {
+            resources.art = Art::load(theme);
+        }
+    });
+}
+
+pub fn show() -> Result<()> {
+    unsafe {
+        let existing = WINDOW.get();
+        if !existing.is_invalid() {
+            let _ = ShowWindow(existing, SW_RESTORE);
+            let _ = SetForegroundWindow(existing);
+            return Ok(());
+        }
+        let session = Session::start().ok_or_else(windows::core::Error::from_thread)?;
+        let theme = with_app(|app| app.config.theme).unwrap_or_default();
+        RESOURCES.set(Some(Resources {
+            art: Art::load(theme),
+            _session: session,
+        }));
+
+        let instance = tray::register_class(w!("VictusHubWindow"), Some(window_proc))?;
+        // Created hidden, then sized for the monitor it landed on.
+        let window = CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            w!("VictusHubWindow"),
+            w!("Victus Gaming Hub"),
+            STYLE,
+            CW_USEDEFAULT,
+            CW_USEDEFAULT,
+            view::WIDTH,
+            view::HEIGHT,
+            None,
+            None,
+            Some(instance),
+            None,
+        )?;
+        resize(window, None);
+        WINDOW.set(window);
+        let dark = 1i32;
+        // Cosmetic only; older builds simply keep a light title bar.
+        let _ = DwmSetWindowAttribute(
+            window,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            (&raw const dark).cast(),
+            4,
+        );
+        SAMPLER.set(Some(Sampler::start(window)));
+        let _ = ShowWindow(window, SW_SHOW);
+        let _ = SetForegroundWindow(window);
+        Ok(())
+    }
+}
+
+/// Sizes the window for its monitor's DPI, never larger than the work area.
+/// Without `position` it is centred.
+unsafe fn resize(window: HWND, position: Option<(i32, i32)>) {
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+    if !GetMonitorInfoW(monitor, &mut info).as_bool() {
+        return;
+    }
+    let work = info.rcWork;
+    let dpi = GetDpiForWindow(window);
+    let mut border = RECT::default();
+    // On failure the border stays zero and the window is a little tight.
+    let _ = AdjustWindowRectExForDpi(&mut border, STYLE, false, WINDOW_EX_STYLE::default(), dpi);
+    let (extra_w, extra_h) = (border.right - border.left, border.bottom - border.top);
+    let available = (
+        work.right - work.left - extra_w,
+        work.bottom - work.top - extra_h,
+    );
+    let scale = fit_scale(dpi, available, (view::WIDTH, view::HEIGHT));
+    let width = (view::WIDTH as f32 * scale).round() as i32 + extra_w;
+    let height = (view::HEIGHT as f32 * scale).round() as i32 + extra_h;
+    let (x, y) = position.unwrap_or((
+        work.left + (work.right - work.left - width) / 2,
+        work.top + (work.bottom - work.top - height) / 2,
+    ));
+    let flags = SWP_NOZORDER | SWP_NOACTIVATE;
+    // Fails only for a destroyed window.
+    let _ = SetWindowPos(window, None, x, y, width, height, flags);
+    let _ = InvalidateRect(Some(window), None, false);
+}
+
+/// Physical pixels per logical unit, from the size the window actually has.
+fn scale_of(window: HWND) -> f32 {
+    let mut area = RECT::default();
+    // Fails only for a destroyed window, where the scale no longer matters.
+    let _ = unsafe { GetClientRect(window, &mut area) };
+    (area.right as f32 / view::WIDTH as f32).max(0.1)
+}
+
+unsafe fn paint(window: HWND) {
+    let mut paint = PAINTSTRUCT::default();
+    let target = BeginPaint(window, &mut paint);
+    let mut area = RECT::default();
+    let _ = GetClientRect(window, &mut area);
+    let buffer = CreateCompatibleDC(Some(target));
+    let bitmap = CreateCompatibleBitmap(target, area.right, area.bottom);
+    let previous = SelectObject(buffer, bitmap.into());
+    let scale = scale_of(window);
+    let drawn = RESOURCES.with_borrow(|resources| {
+        let resources = resources.as_ref()?;
+        let canvas = Canvas::new(buffer, scale)?;
+        with_app(|app| view::paint(&canvas, app, &resources.art))
+    });
+    // Keep the old picture if the app is busy inside a BIOS call.
+    if drawn.is_some() {
+        let _ = BitBlt(
+            target,
+            0,
+            0,
+            area.right,
+            area.bottom,
+            Some(buffer),
+            0,
+            0,
+            SRCCOPY,
+        );
+    }
+    SelectObject(buffer, previous);
+    let _ = DeleteObject(bitmap.into());
+    let _ = DeleteDC(buffer);
+    let _ = EndPaint(window, &paint);
+}
+
+fn mouse(window: HWND, lparam: LPARAM) -> (f32, f32) {
+    let scale = scale_of(window);
+    let x = f32::from(lparam.0 as u16 as i16);
+    let y = f32::from((lparam.0 >> 16) as u16 as i16);
+    (x / scale, y / scale)
+}
+
+/// Switching the graphics mux needs a restart, so ask first.
+fn confirmed(window: HWND, command: Command) -> bool {
+    let Command::Graphics(mode) = command else {
+        return true;
+    };
+    if with_app(|app| app.graphics) == Some(Some(mode)) {
+        return false;
+    }
+    let Some(question) = with_app(|_| Text::GraphicsConfirm.get()) else {
+        return false;
+    };
+    let question = HSTRING::from(question);
+    let flags = MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2;
+    unsafe { MessageBoxW(Some(window), &question, w!("Victus Gaming Hub"), flags) == IDYES }
+}
+
+fn click(window: HWND, lparam: LPARAM) {
+    let (x, y) = mouse(window, lparam);
+    let hit = with_app(|app| {
+        let point = view::curve_point_at(app, x, y);
+        let command = view::widgets(app)
+            .into_iter()
+            .find(|w| w.rect.contains(x, y))
+            .map(|w| w.command);
+        (point, command)
+    });
+    let Some((point, command)) = hit else {
+        // Busy inside a BIOS call: try the same click again shortly.
+        PENDING.set(Some(lparam));
+        unsafe { SetTimer(Some(window), TIMER_RETRY, RETRY_MS, None) };
+        return;
+    };
+    if point.is_some() {
+        DRAG.set(point);
+        unsafe { SetCapture(window) };
+        return;
+    }
+    let Some(command) = command else { return };
+    if !confirmed(window, command) {
+        return;
+    }
+    tray::execute(command);
+    if matches!(command, Command::Theme(_)) {
+        reload_art();
+    }
+    redraw();
+}
+
+unsafe extern "system" fn window_proc(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match message {
+        WM_PAINT => paint(window),
+        WM_ERASEBKGND => return LRESULT(1),
+        WM_SAMPLE => {
+            let latest = SAMPLER.with_borrow(|s| s.as_ref().and_then(Sampler::latest));
+            if let Some(snapshot) = latest {
+                // Skipped if the app is busy; the next sample follows soon.
+                with_app(|app| app.update(snapshot));
+                redraw();
+            }
+        }
+        WM_TIMER if wparam.0 == TIMER_RETRY => {
+            let _ = KillTimer(Some(window), TIMER_RETRY);
+            if let Some(pending) = PENDING.take() {
+                click(window, pending);
+            }
+        }
+        // A rapid second click arrives as a double click; treat it as a click.
+        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => click(window, lparam),
+        WM_DPICHANGED => {
+            // SAFETY: for this message lparam points to the suggested RECT.
+            let suggested = *(lparam.0 as *const RECT);
+            resize(window, Some((suggested.left, suggested.top)));
+        }
+        WM_DISPLAYCHANGE => resize(window, None),
+        WM_MOUSEMOVE => {
+            if let Some(index) = DRAG.get() {
+                let (_, y) = mouse(window, lparam);
+                with_app(|app| {
+                    let level = view::level_at(app, y);
+                    app.config.curve = app.config.curve.with_point(index, level, app.fan_max);
+                });
+                redraw();
+            }
+        }
+        WM_LBUTTONUP => {
+            if DRAG.take().is_some() {
+                // Fails only if the capture is already gone.
+                let _ = ReleaseCapture();
+                with_app(App::commit_curve);
+                redraw();
+            }
+        }
+        WM_DESTROY => {
+            WINDOW.set(HWND::default());
+            DRAG.set(None);
+            PENDING.set(None);
+            SAMPLER.set(None);
+            RESOURCES.set(None);
+            with_app(App::release_gpu);
+            // Give the window's memory back; only the tray remains.
+            let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+        }
+        _ => return DefWindowProcW(window, message, wparam, lparam),
+    }
+    LRESULT(0)
+}
