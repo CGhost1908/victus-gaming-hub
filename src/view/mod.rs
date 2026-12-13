@@ -41,6 +41,8 @@ pub enum Style {
         label: &'static str,
         active: bool,
         icon: Option<Icon>,
+        /// A second, smaller line inside a tall button.
+        note: Option<&'static str>,
     },
     Nav {
         screen: Screen,
@@ -77,6 +79,7 @@ pub fn button(rect: Rect, command: Command, label: &'static str, active: bool) -
             label,
             active,
             icon: None,
+            note: None,
         },
     }
 }
@@ -85,10 +88,37 @@ impl Widget {
     /// The same button with an icon before its label; other widgets are kept.
     pub fn with_icon(self, icon: Icon) -> Widget {
         let style = match self.style {
-            Style::Button { label, active, .. } => Style::Button {
+            Style::Button {
+                label,
+                active,
+                note,
+                ..
+            } => Style::Button {
                 label,
                 active,
                 icon: Some(icon),
+                note,
+            },
+            other => other,
+        };
+        Widget { style, ..self }
+    }
+}
+
+impl Widget {
+    /// The same button with an explanation under its label.
+    pub fn with_note(self, note: &'static str) -> Widget {
+        let style = match self.style {
+            Style::Button {
+                label,
+                active,
+                icon,
+                ..
+            } => Style::Button {
+                label,
+                active,
+                icon,
+                note: Some(note),
             },
             other => other,
         };
@@ -285,6 +315,7 @@ fn paint_widget(canvas: &Canvas, app: &App, widget: &Widget) {
             label,
             active,
             icon,
+            note,
         } => {
             let (fill, edge, width, color) = if active {
                 (argb(accent, 34), argb(accent, 255), 1.5, TEXT)
@@ -298,14 +329,20 @@ fn paint_widget(canvas: &Canvas, app: &App, widget: &Widget) {
             let text_width = canvas.text_width(label, size, active);
             let lead = if icon.is_some() { 24.0 } else { 0.0 };
             let left = r.x + (r.w - lead - text_width) / 2.0;
+            // With a note the title moves up to make room for it.
+            let title = Rect::new(r.x, r.y, r.w, if note.is_some() { 46.0 } else { r.h });
             if let Some(icon) = icon {
-                icons::draw(canvas, icon, (left + 8.0, r.y + r.h / 2.0), color);
+                icons::draw(canvas, icon, (left + 8.0, title.y + title.h / 2.0), color);
             }
-            let area = Rect::new(left + lead - 4.0, r.y, text_width + 8.0, r.h);
+            let area = Rect::new(left + lead - 4.0, title.y, text_width + 8.0, title.h);
             if active {
                 canvas.bold(label, area, size, color, Align::Center);
             } else {
                 canvas.text(label, area, size, color, Align::Center);
+            }
+            if let Some(note) = note {
+                let line = Rect::new(r.x + 8.0, r.y + 42.0, r.w - 16.0, 20.0);
+                canvas.text(note, line, 11.5, MUTED, Align::Center);
             }
         }
         Style::Nav { screen, active } => sidebar::paint_item(canvas, r, screen, active, accent),

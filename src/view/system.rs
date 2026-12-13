@@ -15,7 +15,7 @@ const INFO: Rect = Rect::new(450.0, 208.0, 512.0, 422.0);
 fn graphics_half(i: usize) -> Rect {
     let w = (GRAPHICS.w - 28.0 - 12.0) / 2.0;
     let x = GRAPHICS.x + 14.0 + i as f32 * (w + 12.0);
-    Rect::new(x, GRAPHICS.y + 40.0, w, 46.0)
+    Rect::new(x, GRAPHICS.y + 38.0, w, 74.0)
 }
 
 pub fn widgets(app: &App, list: &mut Vec<Widget>) {
@@ -24,7 +24,13 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
         let rect = graphics_half(i);
         let command = Command::Graphics(i as u8);
         let icon = if i == 0 { Icon::Hybrid } else { Icon::Discrete };
-        list.push(button(rect, command, label.get(), usize::from(mode) == i).with_icon(icon));
+        let note = if i == 0 {
+            Text::HybridNote
+        } else {
+            Text::DiscreteNote
+        };
+        let choice = button(rect, command, label.get(), usize::from(mode) == i);
+        list.push(choice.with_icon(icon).with_note(note.get()));
     }
 }
 
@@ -59,14 +65,6 @@ fn paint_graphics(canvas: &Canvas, app: &App) {
         16.0,
     );
     canvas.text(Text::RestartNote.get(), restart, 11.0, MUTED, Align::Right);
-    for (i, note) in [Text::HybridNote, Text::DiscreteNote]
-        .into_iter()
-        .enumerate()
-    {
-        let half = graphics_half(i);
-        let line = Rect::new(half.x, half.y + half.h + 10.0, half.w, 20.0);
-        canvas.text(note.get(), line, 11.5, MUTED, Align::Center);
-    }
 }
 
 fn paint_battery(canvas: &Canvas, app: &App) {
