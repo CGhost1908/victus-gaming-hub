@@ -2,6 +2,7 @@
 
 use victushub::config::{FanControl, OmenKey, Switch, Theme};
 use victushub::hudstyle::HudStyle;
+use victushub::panelstyle::PanelStyle;
 use victushub::protocol::Mode;
 use victushub::text::Text;
 
@@ -60,6 +61,10 @@ pub enum Command {
     Autostart(bool),
     /// A new look for the performance bar.
     Hud(HudStyle),
+    /// A new look for the side panel.
+    Panel(PanelStyle),
+    /// The Overlay screen's tab: true shows the side panel's options.
+    OverlayTab(bool),
     /// Handled by the overlay window itself.
     OpenApp,
     CloseOverlay,

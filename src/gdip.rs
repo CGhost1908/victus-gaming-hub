@@ -255,6 +255,21 @@ impl Canvas {
     }
 
     /// Moves the origin for everything drawn afterwards.
+    /// Runs `draw` with its origin moved to `origin` and its units scaled.
+    pub fn scaled(&self, origin: (f32, f32), factor: f32, draw: impl FnOnce()) {
+        let mut state = 0;
+        // SAFETY: the graphics object lives as long as `self`; the state saved
+        // here is restored before returning.
+        unsafe {
+            GdipSaveGraphics(self.0, &mut state);
+            GdipTranslateWorldTransform(self.0, origin.0, origin.1, MatrixOrderPrepend);
+            GdipScaleWorldTransform(self.0, factor, factor, MatrixOrderPrepend);
+        }
+        draw();
+        // SAFETY: as above.
+        unsafe { GdipRestoreGraphics(self.0, state) };
+    }
+
     pub fn translate(&self, dx: f32, dy: f32) {
         // SAFETY: the graphics object lives as long as `self`.
         unsafe { GdipTranslateWorldTransform(self.0, dx, dy, MatrixOrderPrepend) };

@@ -100,7 +100,7 @@ unsafe fn place(window: HWND) {
     };
     let style = current_style();
     // Fails only for a destroyed window.
-    let _ = SetLayeredWindowAttributes(window, COLORREF(0), style.opacity.alpha(), LWA_ALPHA);
+    let _ = SetLayeredWindowAttributes(window, COLORREF(0), style.look.opacity.alpha(), LWA_ALPHA);
     let logical = (bar::width(style), bar::HEIGHT);
     let available = (area.right - area.left, area.bottom - area.top);
     let scale = fit_scale(GetDpiForWindow(window), available, logical) * style.size.factor();

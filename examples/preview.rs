@@ -28,6 +28,7 @@ mod app {
         pub screen: Screen,
         pub selected_fan: usize,
         pub autostart: bool,
+        pub panel_tab: bool,
     }
 }
 
@@ -106,6 +107,7 @@ fn sample(theme: Theme, screen: Screen) -> app::App {
         screen,
         selected_fan: 0,
         autostart: true,
+        panel_tab: false,
     }
 }
 
@@ -140,7 +142,14 @@ fn main() {
     let name = format!("{folder}/SidePanel.png").replace('/', r"\");
     let size = (view::overlay::WIDTH, view::overlay::HEIGHT);
     let app = sample(Theme::Fire, Screen::Panel);
-    render(&app, &name, size, view::overlay::paint);
+    render(&app, &name, size, |canvas, app, art| {
+        view::overlay::draw(canvas, app, art, view::overlay::HEIGHT as f32);
+    });
+    let name = format!("{folder}/OverlayPanelTab.png").replace('/', r"\");
+    let size = (view::WIDTH, view::HEIGHT);
+    let mut app = sample(Theme::Fire, Screen::Overlay);
+    app.panel_tab = true;
+    render(&app, &name, size, view::paint);
     let name = format!("{folder}/Hud.png").replace('/', r"\");
     let size = (view::hud::width(app.config.hud), view::hud::HEIGHT);
     render(&app, &name, size, |canvas, app, _| {

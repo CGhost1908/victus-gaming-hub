@@ -44,6 +44,8 @@ pub struct App {
     pub selected_fan: usize,
     /// Whether the logon task exists.
     pub autostart: bool,
+    /// The Overlay screen shows the side panel's options.
+    pub panel_tab: bool,
     /// Where the rainbow effect is on the colour wheel, in degrees.
     hue: f32,
     /// Colour table reused by the rainbow effect.
@@ -93,6 +95,7 @@ impl App {
             screen: Screen::default(),
             selected_fan: 0,
             autostart: autostart::is_enabled(),
+            panel_tab: false,
             hue: 0.0,
             color_table: None,
             on_battery: false,
@@ -150,6 +153,10 @@ impl App {
             self.screen = screen;
             return self.message.clone();
         }
+        if let Command::OverlayTab(panel) = command {
+            self.panel_tab = panel;
+            return self.message.clone();
+        }
         self.message = match self.apply(command) {
             Ok(text) => text,
             Err(error) => self.error_text(&error),
@@ -160,7 +167,7 @@ impl App {
 
     fn apply(&mut self, command: Command) -> Result<String> {
         Ok(match command {
-            Command::Screen(_) => String::new(),
+            Command::Screen(_) | Command::OverlayTab(_) => String::new(),
             Command::Mode(mode) => {
                 self.set_mode(mode)?;
                 self.config = Config {
@@ -227,6 +234,10 @@ impl App {
             Command::Switch(switch, on) => self.set_switch(switch, on)?,
             Command::Hud(style) => {
                 self.config.hud = style;
+                String::new()
+            }
+            Command::Panel(style) => {
+                self.config.panel = style;
                 String::new()
             }
             Command::Autostart(on) => {

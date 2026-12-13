@@ -11,6 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Result, w};
 
 use victushub::layout::fit_scale;
+use victushub::panelstyle::Side;
 
 use crate::app::{App, Command};
 use crate::gdip::Session;
@@ -22,8 +23,6 @@ use crate::view::{Art, overlay as panel};
 /// Retries a click that arrived while the app was inside a BIOS call.
 const TIMER_RETRY: usize = 1;
 const RETRY_MS: u32 = 30;
-/// How solid the panel is over the game (255 = opaque).
-const OPACITY: u8 = 242;
 
 /// Field order matters: images must be freed before the GDI+ session.
 struct Resources {
@@ -100,8 +99,10 @@ unsafe fn show() -> Result<()> {
         Some(instance),
         None,
     )?;
-    SetLayeredWindowAttributes(window, COLORREF(0), OPACITY, LWA_ALPHA)?;
-    // Full height on the right edge, scaled for that monitor.
+    let style = with_app(|app| app.config.panel).unwrap_or_default();
+    let alpha = style.look.opacity.alpha();
+    SetLayeredWindowAttributes(window, COLORREF(0), alpha, LWA_ALPHA)?;
+    // Full height on the chosen edge, scaled for that monitor.
     let height = area.bottom - area.top;
     let scale = fit_scale(
         GetDpiForWindow(window),
@@ -112,7 +113,10 @@ unsafe fn show() -> Result<()> {
     SetWindowPos(
         window,
         Some(HWND_TOPMOST),
-        area.right - width,
+        match style.side {
+            Side::Left => area.left,
+            Side::Right => area.right - width,
+        },
         area.top,
         width,
         height,
@@ -126,10 +130,16 @@ unsafe fn show() -> Result<()> {
 }
 
 unsafe fn paint(window: HWND) {
+    let mut client = RECT::default();
+    // Fails only for a destroyed window, which is not painted.
+    let _ = GetClientRect(window, &mut client);
+    // The window is as tall as the screen, which may exceed the design.
+    let scale = client.right.max(1) as f32 / panel::WIDTH as f32;
+    let height = client.bottom as f32 / scale;
     hub::paint_buffered(window, panel::WIDTH, |canvas| {
         RESOURCES.with_borrow(|resources| {
             let resources = resources.as_ref()?;
-            with_app(|app| panel::paint(canvas, app, &resources.art))
+            with_app(|app| panel::draw(canvas, app, &resources.art, height))
         })
     });
 }

@@ -1,146 +1,222 @@
-//! The Overlay screen: the performance bar with its options, and the side panel.
+//! The Overlay screen: a tab each for the performance bar and the side panel,
+//! a live preview on the left and the choices on the right.
 
 use victushub::config::Switch;
-use victushub::hudstyle::{HudItem, HudOpacity, HudPosition, HudSize};
+use victushub::hudstyle::{HudItem, HudSize};
+use victushub::look::{Background, Border, Look, Opacity};
+use victushub::panelstyle::{Section, Side};
 use victushub::text::Text;
 
-use super::{SURFACE, Style, TEXT, Widget, button, card, hud};
+use super::{Art, Icon, MUTED, Style, TEXT, Widget, button, card, monitor, swatch};
 use crate::app::App;
-use crate::command::{Command, switch_text};
+use crate::command::{Command, Screen};
 use crate::gdip::{Align, Canvas, Rect};
 
-const PREVIEW: Rect = Rect::new(18.0, 66.0, 944.0, 122.0);
-const ITEMS: Rect = Rect::new(18.0, 198.0, 944.0, 92.0);
-const POSITION: Rect = Rect::new(18.0, 300.0, 466.0, 180.0);
-const SIZE: Rect = Rect::new(496.0, 300.0, 466.0, 85.0);
-const OPACITY: Rect = Rect::new(496.0, 395.0, 466.0, 85.0);
-const PANEL: Rect = Rect::new(18.0, 490.0, 944.0, 40.0);
-/// The position buttons are tall enough to fill their card.
-const TALL: f32 = 62.0;
+const PREVIEW: Rect = Rect::new(18.0, 116.0, 572.0, 330.0);
+const LOOK: Rect = Rect::new(18.0, 456.0, 572.0, 174.0);
+const SHOW: Rect = Rect::new(600.0, 116.0, 362.0, 270.0);
+const FIRST: Rect = Rect::new(600.0, 396.0, 362.0, 112.0);
+const SECOND: Rect = Rect::new(600.0, 518.0, 362.0, 112.0);
+const MASTER: Rect = Rect::new(916.0, 75.0, 46.0, 22.0);
+const BORDER_ROW: f32 = 108.0;
 
-/// The switch at the right of a card's header.
-fn header_switch(card: Rect) -> Rect {
-    Rect::new(card.x + card.w - 60.0, card.y + 9.0, 46.0, 22.0)
+fn tab(i: usize) -> Rect {
+    Rect::new(18.0 + i as f32 * 188.0, 66.0, 180.0, 40.0)
 }
 
-/// Button `column` of `columns` across a card.
-fn cell(card: Rect, columns: usize, column: usize) -> Rect {
-    const GAP: f32 = 8.0;
-    let width = (card.w - 28.0 - GAP * (columns - 1) as f32) / columns as f32;
-    let x = card.x + 14.0 + column as f32 * (width + GAP);
-    Rect::new(x, card.y + 36.0, width, 38.0)
+/// Tile `i` of a three column grid in a card.
+fn tile(card: Rect, i: usize, height: f32) -> Rect {
+    let width = (card.w - 28.0 - 16.0) / 3.0;
+    let x = card.x + 14.0 + (i % 3) as f32 * (width + 8.0);
+    let y = card.y + 36.0 + (i / 3) as f32 * (height + 8.0);
+    Rect::new(x, y, width, height)
 }
 
-fn item_text(item: HudItem) -> Text {
-    match item {
-        HudItem::Fps => Text::HudFps,
-        HudItem::Cpu => Text::HudCpu,
-        HudItem::Gpu => Text::HudGpu,
-        HudItem::Ram => Text::HudRam,
-        HudItem::Fan => Text::HudFan,
-    }
-}
-
-fn position_text(position: HudPosition) -> Text {
-    match position {
-        HudPosition::TopLeft => Text::TopLeft,
-        HudPosition::TopCentre => Text::TopCentre,
-        HudPosition::TopRight => Text::TopRight,
-        HudPosition::BottomLeft => Text::BottomLeft,
-        HudPosition::BottomCentre => Text::BottomCentre,
-        HudPosition::BottomRight => Text::BottomRight,
-    }
-}
-
-fn size_text(size: HudSize) -> Text {
-    match size {
-        HudSize::Small => Text::Small,
-        HudSize::Normal => Text::Normal,
-        HudSize::Large => Text::Large,
-    }
-}
-
-fn opacity_text(opacity: HudOpacity) -> Text {
-    match opacity {
-        HudOpacity::Low => Text::Opacity60,
-        HudOpacity::Medium => Text::Opacity85,
-        HudOpacity::Full => Text::Opacity100,
-    }
-}
-
-fn toggle(app: &App, card: Rect, switch: Switch) -> Widget {
-    let on = app.config.is_on(switch);
+fn tile_widget(rect: Rect, command: Command, label: Text, icon: Icon, active: bool) -> Widget {
     Widget {
-        rect: header_switch(card),
-        command: Command::Switch(switch, !on),
-        style: Style::Switch { on },
+        rect,
+        command,
+        style: Style::Tile {
+            label: label.get(),
+            icon,
+            active,
+        },
+    }
+}
+
+fn item_face(item: HudItem) -> (Text, Icon) {
+    match item {
+        HudItem::Fps => (Text::HudFps, Icon::Fps),
+        HudItem::Cpu => (Text::HudCpu, Icon::Screen(Screen::Hardware)),
+        HudItem::Gpu => (Text::HudGpu, Icon::Discrete),
+        HudItem::Ram => (Text::HudRam, Icon::Ram),
+        HudItem::Fan => (Text::HudFan, Icon::Fan),
+    }
+}
+
+fn section_face(section: Section) -> (Text, Icon) {
+    match section {
+        Section::Gauges => (Text::Gauges, Icon::Fps),
+        Section::Stats => (Text::Stats, Icon::Screen(Screen::Performance)),
+        Section::Modes => (Text::Modes, Icon::Balanced),
+        Section::Fans => (Text::FanRow, Icon::Fan),
+        Section::Quick => (Text::QuickRow, Icon::Manual),
+    }
+}
+
+fn opacity_widgets(card: Rect, look: Look, wrap: impl Fn(Look) -> Command, list: &mut Vec<Widget>) {
+    for (i, opacity) in Opacity::ALL.into_iter().enumerate() {
+        let (label, level) = match opacity {
+            Opacity::Low => (Text::Opacity60, 1),
+            Opacity::Medium => (Text::Opacity85, 2),
+            Opacity::Full => (Text::Opacity100, 3),
+        };
+        let command = wrap(look.with_opacity(opacity));
+        let active = look.opacity == opacity;
+        let rect = tile(card, i, 66.0);
+        list.push(tile_widget(
+            rect,
+            command,
+            label,
+            Icon::Alpha(level),
+            active,
+        ));
+    }
+}
+
+/// Background swatches and border samples.
+fn look_widgets(look: Look, accent: u32, wrap: impl Fn(Look) -> Command, list: &mut Vec<Widget>) {
+    for (i, background) in Background::ALL.into_iter().enumerate() {
+        let rect = Rect::new(LOOK.x + 18.0 + i as f32 * 52.0, LOOK.y + 38.0, 34.0, 34.0);
+        let [_, r, g, b] = background.rgb(accent).to_be_bytes();
+        let command = wrap(look.with_background(background));
+        let selected = look.background == background;
+        list.push(swatch(rect, command, [r, g, b], selected));
+    }
+    for (i, border) in Border::ALL.into_iter().enumerate() {
+        let label = match border {
+            Border::None => Text::BorderNone,
+            Border::Line => Text::BorderLine,
+            Border::Frame => Text::BorderFrame,
+            Border::Accent => Text::BorderAccent,
+        };
+        let rect = Rect::new(
+            LOOK.x + 14.0 + i as f32 * 138.0,
+            LOOK.y + BORDER_ROW,
+            130.0,
+            56.0,
+        );
+        list.push(Widget {
+            rect,
+            command: wrap(look.with_border(border)),
+            style: Style::BorderTile {
+                label: label.get(),
+                border,
+                active: look.border == border,
+            },
+        });
+    }
+}
+
+fn bar_widgets(app: &App, list: &mut Vec<Widget>) {
+    let style = app.config.hud;
+    let accent = app.config.theme.colors().0;
+    for (i, item) in HudItem::ALL.into_iter().enumerate() {
+        let (label, icon) = item_face(item);
+        let next = Command::Hud(style.toggled(item));
+        let rect = tile(SHOW, i, 108.0);
+        list.push(tile_widget(rect, next, label, icon, style.shows(item)));
+    }
+    for (i, size) in HudSize::ALL.into_iter().enumerate() {
+        let (label, level) = match size {
+            HudSize::Small => (Text::Small, 1),
+            HudSize::Normal => (Text::Normal, 2),
+            HudSize::Large => (Text::Large, 3),
+        };
+        let next = Command::Hud(style.sized(size));
+        let rect = tile(FIRST, i, 66.0);
+        let icon = Icon::Size(level);
+        list.push(tile_widget(rect, next, label, icon, style.size == size));
+    }
+    let wrap = move |look| Command::Hud(style.with_look(look));
+    opacity_widgets(SECOND, style.look, wrap, list);
+    look_widgets(style.look, accent, wrap, list);
+}
+
+fn panel_widgets(app: &App, list: &mut Vec<Widget>) {
+    let style = app.config.panel;
+    let accent = app.config.theme.colors().0;
+    for (i, section) in Section::ALL.into_iter().enumerate() {
+        let (label, icon) = section_face(section);
+        let next = Command::Panel(style.toggled(section));
+        let rect = tile(SHOW, i, 108.0);
+        list.push(tile_widget(rect, next, label, icon, style.shows(section)));
+    }
+    let wrap = move |look| Command::Panel(style.with_look(look));
+    opacity_widgets(FIRST, style.look, wrap, list);
+    look_widgets(style.look, accent, wrap, list);
+    let sides = [
+        (Side::Left, Text::LeftSide, Icon::Side(false)),
+        (Side::Right, Text::RightSide, Icon::Side(true)),
+    ];
+    for (i, (side, label, icon)) in sides.into_iter().enumerate() {
+        let next = Command::Panel(style.on_side(side));
+        let rect = tile(SECOND, i, 66.0);
+        list.push(tile_widget(rect, next, label, icon, style.side == side));
     }
 }
 
 pub fn widgets(app: &App, list: &mut Vec<Widget>) {
-    let style = app.config.hud;
-    list.push(toggle(app, PREVIEW, Switch::Hud));
-    list.push(toggle(app, PANEL, Switch::Overlay));
-    for (i, item) in HudItem::ALL.into_iter().enumerate() {
-        let next = Command::Hud(style.toggled(item));
-        let rect = cell(ITEMS, HudItem::ALL.len(), i);
-        list.push(button(rect, next, item_text(item).get(), style.shows(item)));
+    let tabs = [
+        (false, Text::Hud, Icon::BarShape),
+        (true, Text::SidePanel, Icon::Side(true)),
+    ];
+    for (i, (panel, label, icon)) in tabs.into_iter().enumerate() {
+        let active = app.panel_tab == panel;
+        let widget = button(tab(i), Command::OverlayTab(panel), label.get(), active);
+        list.push(widget.with_icon(icon));
     }
-    for (i, position) in HudPosition::ALL.into_iter().enumerate() {
-        let next = Command::Hud(style.placed(position));
-        let top = cell(POSITION, 3, i % 3);
-        let y = top.y + (i / 3) as f32 * (TALL + 8.0);
-        let rect = Rect::new(top.x, y, top.w, TALL);
-        let label = position_text(position).get();
-        list.push(button(rect, next, label, style.position == position));
-    }
-    for (i, size) in HudSize::ALL.into_iter().enumerate() {
-        let next = Command::Hud(style.sized(size));
-        let label = size_text(size).get();
-        list.push(button(cell(SIZE, 3, i), next, label, style.size == size));
-    }
-    for (i, opacity) in HudOpacity::ALL.into_iter().enumerate() {
-        let next = Command::Hud(style.faded(opacity));
-        let rect = cell(OPACITY, 3, i);
-        let label = opacity_text(opacity).get();
-        list.push(button(rect, next, label, style.opacity == opacity));
+    let switch = if app.panel_tab {
+        Switch::Overlay
+    } else {
+        Switch::Hud
+    };
+    let on = app.config.is_on(switch);
+    list.push(Widget {
+        rect: MASTER,
+        command: Command::Switch(switch, !on),
+        style: Style::Switch { on },
+    });
+    monitor::widgets(app, list);
+    if app.panel_tab {
+        panel_widgets(app, list);
+    } else {
+        bar_widgets(app, list);
     }
 }
 
-/// The bar as it will look, with the current readings.
-fn paint_preview(canvas: &Canvas, app: &App) {
-    let well = Rect::new(PREVIEW.x + 14.0, PREVIEW.y + 40.0, PREVIEW.w - 28.0, 70.0);
-    canvas.fill(well, 6.0, SURFACE);
-    let style = app.config.hud;
-    let x = well.x + (well.w - hud::width(style) as f32) / 2.0;
-    let y = well.y + (well.h - hud::HEIGHT as f32) / 2.0;
+pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
     let accent = app.config.theme.colors().0;
-    canvas.translate(x, y);
-    hud::draw(canvas, style, &app.monitor.readings, None, accent);
-    canvas.translate(-x, -y);
-}
-
-fn switch_label(canvas: &Canvas, card: Rect, switch: Switch) {
-    let button = header_switch(card);
-    let area = Rect::new(button.x - 310.0, button.y, 300.0, button.h);
-    let name = switch_text(switch).get();
-    canvas.bold(name, area, 12.0, TEXT, Align::Right);
-}
-
-pub fn paint(canvas: &Canvas, app: &App) {
-    let accent = app.config.theme.colors().0;
+    let (first, second, master) = if app.panel_tab {
+        (Text::BarOpacity, Text::SideTitle, Text::ShowPanel)
+    } else {
+        (Text::BarSize, Text::BarOpacity, Text::ShowBar)
+    };
     let cards = [
-        (PREVIEW, Text::BarTitle),
-        (ITEMS, Text::BarItems),
-        (POSITION, Text::BarPosition),
-        (SIZE, Text::BarSize),
-        (OPACITY, Text::BarOpacity),
-        (PANEL, Text::PanelTitle),
+        (PREVIEW, Text::Preview),
+        (LOOK, Text::BackgroundTitle),
+        (SHOW, Text::BarItems),
+        (FIRST, first),
+        (SECOND, second),
     ];
     for (rect, title) in cards {
         card(canvas, rect, title.get(), accent);
     }
-    switch_label(canvas, PREVIEW, Switch::Hud);
-    switch_label(canvas, PANEL, Switch::Overlay);
-    paint_preview(canvas, app);
+    let border = Rect::new(LOOK.x + 14.0, LOOK.y + BORDER_ROW - 22.0, 200.0, 16.0);
+    canvas.bold(Text::BorderTitle.get(), border, 11.0, TEXT, Align::Left);
+    let label = Rect::new(MASTER.x - 210.0, MASTER.y, 200.0, MASTER.h);
+    canvas.bold(master.get(), label, 12.0, TEXT, Align::Right);
+    let hint = Rect::new(PREVIEW.x + 200.0, PREVIEW.y + 10.0, PREVIEW.w - 214.0, 16.0);
+    canvas.text(Text::MoveHint.get(), hint, 11.0, MUTED, Align::Right);
+    monitor::paint(canvas, app, art);
 }

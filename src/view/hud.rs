@@ -1,13 +1,12 @@
 //! The performance bar: one line of live numbers for the top corner.
 
-use super::{FAINT, MUTED, TEXT, dash, gib, temp_color};
+use super::{Edge, FAINT, MUTED, TEXT, dash, gib, paint_border, temp_color};
 use crate::gdip::{Align, Canvas, Rect, argb};
 use crate::readings::Readings;
 use victushub::hudstyle::{HudItem, HudStyle};
 
 pub const HEIGHT: i32 = 30;
 
-const BACKGROUND: u32 = 0xFF0C_0C0E;
 /// One size for labels and values, so that they share a baseline.
 const SIZE: f32 = 12.5;
 const LABEL_GAP: f32 = 3.0;
@@ -68,16 +67,15 @@ fn values(readings: &Readings, fps: Option<u32>) -> [Reading; 5] {
 
 /// Fills the whole canvas with the bar.
 pub fn paint(canvas: &Canvas, style: HudStyle, readings: &Readings, fps: Option<u32>, accent: u32) {
-    canvas.clear(BACKGROUND);
+    canvas.clear(argb(style.look.background.rgb(accent), 255));
     draw(canvas, style, readings, fps, accent);
 }
 
 /// Draws the bar at the origin, leaving the rest of the canvas alone.
 pub fn draw(canvas: &Canvas, style: HudStyle, readings: &Readings, fps: Option<u32>, accent: u32) {
-    let total = width(style) as f32;
-    canvas.fill(Rect::new(0.0, 0.0, total, HEIGHT as f32), 0.0, BACKGROUND);
-    let strip = Rect::new(0.0, HEIGHT as f32 - 2.0, total, 2.0);
-    canvas.fill(strip, 0.0, argb(accent, 255));
+    let whole = Rect::new(0.0, 0.0, width(style) as f32, HEIGHT as f32);
+    canvas.fill(whole, 0.0, argb(style.look.background.rgb(accent), 255));
+    paint_border(canvas, whole, style.look.border, accent, Edge::Bottom);
     let height = HEIGHT as f32;
     let mut x = EDGE;
     let shown = HudItem::ALL

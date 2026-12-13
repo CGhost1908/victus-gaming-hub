@@ -1,4 +1,6 @@
-//! How the user wants the performance bar: contents, place, size, opacity.
+//! How the user wants the performance bar: contents, place, size and look.
+
+use crate::look::Look;
 
 /// The readings the bar can show, in the order it shows them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -112,42 +114,13 @@ impl HudSize {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum HudOpacity {
-    Low,
-    #[default]
-    Medium,
-    Full,
-}
-
-impl HudOpacity {
-    pub const ALL: [HudOpacity; 3] = [HudOpacity::Low, HudOpacity::Medium, HudOpacity::Full];
-
-    fn key(self) -> &'static str {
-        match self {
-            HudOpacity::Low => "60",
-            HudOpacity::Medium => "85",
-            HudOpacity::Full => "100",
-        }
-    }
-
-    /// Window alpha, 255 = solid.
-    pub fn alpha(self) -> u8 {
-        match self {
-            HudOpacity::Low => 153,
-            HudOpacity::Medium => 217,
-            HudOpacity::Full => 255,
-        }
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct HudStyle {
     /// Bit set of the shown `HudItem`s; never empty.
     items: u8,
     pub position: HudPosition,
     pub size: HudSize,
-    pub opacity: HudOpacity,
+    pub look: Look,
 }
 
 impl Default for HudStyle {
@@ -156,7 +129,7 @@ impl Default for HudStyle {
             items: HudItem::ALL.iter().fold(0, |bits, item| bits | item.bit()),
             position: HudPosition::default(),
             size: HudSize::default(),
-            opacity: HudOpacity::default(),
+            look: Look::default(),
         }
     }
 }
@@ -184,8 +157,8 @@ impl HudStyle {
         HudStyle { size, ..self }
     }
 
-    pub fn faded(self, opacity: HudOpacity) -> HudStyle {
-        HudStyle { opacity, ..self }
+    pub fn with_look(self, look: Look) -> HudStyle {
+        HudStyle { look, ..self }
     }
 
     /// Lines for the config file.
@@ -196,11 +169,11 @@ impl HudStyle {
             .map(HudItem::key)
             .collect();
         format!(
-            "hud_items={}\nhud_position={}\nhud_size={}\nhud_opacity={}\n",
+            "hud_items={}\nhud_position={}\nhud_size={}\n{}",
             items.join(","),
             self.position.key(),
             self.size.key(),
-            self.opacity.key(),
+            self.look.to_text("hud"),
         )
     }
 
@@ -232,14 +205,9 @@ impl HudStyle {
                     .unwrap_or(self.size),
                 ..self
             },
-            "hud_opacity" => HudStyle {
-                opacity: HudOpacity::ALL
-                    .into_iter()
-                    .find(|o| o.key() == value)
-                    .unwrap_or(self.opacity),
-                ..self
-            },
-            _ => self,
+            _ => key
+                .strip_prefix("hud_")
+                .map_or(self, |name| self.with_look(self.look.apply(name, value))),
         }
     }
 }
@@ -247,6 +215,7 @@ impl HudStyle {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::look::Opacity;
 
     fn parse(text: &str) -> HudStyle {
         text.lines()
@@ -259,7 +228,7 @@ mod tests {
         let style = HudStyle {
             position: HudPosition::BottomCentre,
             size: HudSize::Large,
-            opacity: HudOpacity::Full,
+            look: Look::default().with_opacity(Opacity::Full),
             ..HudStyle::default().toggled(HudItem::Ram)
         };
         assert_eq!(parse(&style.to_text()), style);

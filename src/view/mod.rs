@@ -6,6 +6,7 @@ mod hardware;
 pub mod hud;
 mod icons;
 mod light;
+mod monitor;
 pub mod overlay;
 mod panel;
 mod performance;
@@ -16,6 +17,7 @@ pub mod titlebar;
 
 use victushub::config::Theme;
 use victushub::history::{HISTORY_LEN, History};
+use victushub::look::Border;
 
 use crate::app::App;
 use crate::command::{Command, Screen};
@@ -68,6 +70,18 @@ pub enum Style {
     },
     /// The small cross that closes the overlay.
     Close,
+    /// A tall choice: icon above its label.
+    Tile {
+        label: &'static str,
+        icon: Icon,
+        active: bool,
+    },
+    /// A choice of border, shown on a small bar.
+    BorderTile {
+        label: &'static str,
+        border: Border,
+        active: bool,
+    },
     /// Clickable area drawn by the screen itself.
     Hidden,
 }
@@ -320,6 +334,56 @@ pub fn rate_text(bytes_per_second: u64) -> String {
     }
 }
 
+/// The brightest channel of an 0xRRGGBB colour.
+fn luminance(rgb: u32) -> u32 {
+    let [_, r, g, b] = rgb.to_be_bytes();
+    u32::from(r.max(g).max(b))
+}
+
+/// The box of a tile; returns the colour for what is on it.
+fn tile_face(canvas: &Canvas, r: Rect, active: bool, accent: u32) -> u32 {
+    let (fill, edge, width, color) = if active {
+        (argb(accent, 34), argb(accent, 255), 1.5, TEXT)
+    } else {
+        (BUTTON, FAINT, 1.0, MUTED)
+    };
+    canvas.fill(r, 8.0, fill);
+    canvas.outline(r, 8.0, edge, width);
+    color
+}
+
+/// Which side of an overlay carries the single accent line.
+#[derive(Clone, Copy)]
+pub enum Edge {
+    Left,
+    Right,
+    Bottom,
+}
+
+/// The chosen border around (or along) `r`.
+pub fn paint_border(canvas: &Canvas, r: Rect, border: Border, accent: u32, edge: Edge) {
+    match border {
+        Border::None => {}
+        Border::Line => {
+            let strip = match edge {
+                Edge::Left => Rect::new(r.x, r.y, 3.0, r.h),
+                Edge::Right => Rect::new(r.x + r.w - 3.0, r.y, 3.0, r.h),
+                Edge::Bottom => Rect::new(r.x, r.y + r.h - 2.0, r.w, 2.0),
+            };
+            canvas.fill(strip, 0.0, argb(accent, 255));
+        }
+        Border::Frame | Border::Accent => {
+            let color = if border == Border::Frame {
+                0xFF5A_5A62
+            } else {
+                argb(accent, 255)
+            };
+            let inner = Rect::new(r.x + 0.75, r.y + 0.75, r.w - 1.5, r.h - 1.5);
+            canvas.outline(inner, 0.0, color, 1.5);
+        }
+    }
+}
+
 fn paint_widget(canvas: &Canvas, app: &App, widget: &Widget) {
     let accent = app.config.theme.colors().0;
     let r = widget.rect;
@@ -361,6 +425,10 @@ fn paint_widget(canvas: &Canvas, app: &App, widget: &Widget) {
         Style::Nav { screen, active } => sidebar::paint_item(canvas, r, screen, active, accent),
         Style::Swatch { color, selected } => {
             canvas.fill(r, r.w / 2.0, argb(color, 255));
+            // Dark colours would vanish into the card without an edge.
+            if luminance(color) < 0x40 {
+                canvas.outline(r, r.w / 2.0, FAINT, 1.0);
+            }
             if selected {
                 let ring = Rect::new(r.x - 4.0, r.y - 4.0, r.w + 8.0, r.h + 8.0);
                 canvas.outline(ring, ring.w / 2.0, TEXT, 1.5);
@@ -412,6 +480,30 @@ fn paint_widget(canvas: &Canvas, app: &App, widget: &Widget) {
             canvas.line((x - 4.5, y - 4.5), (x + 4.5, y + 4.5), TEXT, 1.7);
             canvas.line((x - 4.5, y + 4.5), (x + 4.5, y - 4.5), TEXT, 1.7);
         }
+        Style::Tile {
+            label,
+            icon,
+            active,
+        } => {
+            let color = tile_face(canvas, r, active, accent);
+            let middle = (r.x + r.w / 2.0, r.y + r.h * 0.38);
+            // Icons are drawn for 16 px; tiles have room for more.
+            canvas.scaled(middle, 1.4, || icons::draw(canvas, icon, (0.0, 0.0), color));
+            let area = Rect::new(r.x, r.y + r.h - 24.0, r.w, 18.0);
+            canvas.text(label, area, 12.0, color, Align::Center);
+        }
+        Style::BorderTile {
+            label,
+            border,
+            active,
+        } => {
+            let color = tile_face(canvas, r, active, accent);
+            let sample = Rect::new(r.x + 14.0, r.y + 9.0, r.w - 28.0, 16.0);
+            canvas.fill(sample, 0.0, 0xFF0C_0C0E);
+            paint_border(canvas, sample, border, accent, Edge::Bottom);
+            let area = Rect::new(r.x, r.y + r.h - 24.0, r.w, 18.0);
+            canvas.text(label, area, 12.0, color, Align::Center);
+        }
         Style::Hidden => {}
     }
 }
@@ -431,7 +523,7 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
         Screen::Performance => performance::paint(canvas, app),
         Screen::Light => light::paint(canvas, app),
         Screen::System => system::paint(canvas, app),
-        Screen::Overlay => gaming::paint(canvas, app),
+        Screen::Overlay => gaming::paint(canvas, app, art),
         Screen::Settings => settings::paint(canvas, app, art),
     }
     for widget in screen_widgets(app) {

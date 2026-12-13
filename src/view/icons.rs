@@ -23,6 +23,16 @@ pub enum Icon {
     Discrete,
     Swap,
     Off,
+    Fps,
+    Ram,
+    /// Performance bar size, 1 to 3.
+    Size(u8),
+    /// Opacity, 1 to 3.
+    Alpha(u8),
+    /// A screen with a panel on the right (true) or left.
+    Side(bool),
+    /// A screen with a bar along its top.
+    BarShape,
 }
 
 const WIDTH: f32 = 1.6;
@@ -142,6 +152,38 @@ pub fn draw(canvas: &Canvas, icon: Icon, (x, y): (f32, f32), color: u32) {
         Icon::Off => {
             ring(7.0, 0.0, 360.0);
             path(&[(-5.0, 5.0), (5.0, -5.0)]);
+        }
+        // A dial with its needle.
+        Icon::Fps => {
+            ring(8.0, 150.0, 240.0);
+            path(&[(0.0, 1.0), (4.0, -4.0)]);
+            canvas.dot((x, y + 1.0), 1.8, color);
+        }
+        // A memory stick with its contacts.
+        Icon::Ram => {
+            canvas.outline(Rect::new(x - 8.0, y - 5.0, 16.0, 8.0), 1.0, color, WIDTH);
+            for offset in [-4.0, 0.0, 4.0] {
+                path(&[(offset, -2.0), (offset, 0.0)]);
+                path(&[(offset, 3.0), (offset, 6.0)]);
+            }
+        }
+        Icon::Size(level) => {
+            let half = 2.0 + 2.2 * f32::from(level);
+            let rect = Rect::new(x - half, y - half * 0.6, half * 2.0, half * 1.2);
+            canvas.outline(rect, 2.0, color, WIDTH);
+        }
+        Icon::Alpha(level) => {
+            ring(7.5, 0.0, 360.0);
+            canvas.dot((x, y), 2.1 * f32::from(level), color);
+        }
+        Icon::Side(right) => {
+            canvas.outline(Rect::new(x - 8.0, y - 6.0, 16.0, 12.0), 1.5, color, WIDTH);
+            let left = if right { x + 2.0 } else { x - 7.0 };
+            canvas.fill(Rect::new(left, y - 5.0, 5.0, 10.0), 0.0, color);
+        }
+        Icon::BarShape => {
+            canvas.outline(Rect::new(x - 8.0, y - 6.0, 16.0, 12.0), 1.5, color, WIDTH);
+            canvas.fill(Rect::new(x - 6.0, y - 4.0, 12.0, 3.0), 0.0, color);
         }
     }
 }

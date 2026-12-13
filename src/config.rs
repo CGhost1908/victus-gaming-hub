@@ -2,6 +2,7 @@
 
 use crate::curve::{Curve, LEVEL_MIN};
 use crate::hudstyle::HudStyle;
+use crate::panelstyle::PanelStyle;
 use crate::protocol::{FAN_LEVEL_CEILING, Mode};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -131,6 +132,8 @@ pub struct Config {
     pub rainbow: bool,
     /// How the performance bar looks.
     pub hud: HudStyle,
+    /// How the Alt + X side panel looks.
+    pub panel: PanelStyle,
 }
 
 impl Default for Config {
@@ -145,6 +148,7 @@ impl Default for Config {
             omen_key: OmenKey::default(),
             rainbow: false,
             hud: HudStyle::default(),
+            panel: PanelStyle::default(),
         }
     }
 }
@@ -261,6 +265,7 @@ impl Config {
             },
             _ => Config {
                 hud: self.hud.apply(key, value),
+                panel: self.panel.apply(key, value),
                 ..self
             },
         }
@@ -291,6 +296,7 @@ impl Config {
         let rainbow = if self.rainbow { "on" } else { "off" };
         text.push_str(&format!("rainbow={rainbow}\n"));
         text.push_str(&self.hud.to_text());
+        text.push_str(&self.panel.to_text());
         for switch in Switch::ALL {
             let state = if self.is_on(switch) { "on" } else { "off" };
             text.push_str(&format!("{}={state}\n", switch.key()));

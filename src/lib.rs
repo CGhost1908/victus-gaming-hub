@@ -5,6 +5,8 @@ pub mod frames;
 pub mod history;
 pub mod hudstyle;
 pub mod layout;
+pub mod look;
 pub mod msr;
+pub mod panelstyle;
 pub mod protocol;
 pub mod text;
