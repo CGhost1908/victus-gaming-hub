@@ -140,12 +140,13 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             theme: Theme::default(),
-            mode: Some(Mode::Balanced),
+            // A first start must not change what the BIOS is set to: no mode,
+            // automatic fans and no battery rules until the user chooses them.
+            mode: None,
             fan: FanControl::default(),
             curve: Curve::default(),
             manual: [30, 25],
             switches: Switch::PowerSync.bit()
-                | Switch::BatteryEco.bit()
                 | Switch::Overlay.bit()
                 | Switch::Hud.bit()
                 | Switch::TrayIcon.bit(),
@@ -317,6 +318,20 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_first_start_leaves_the_hardware_alone() {
+        let config = Config::default();
+        assert_eq!(config.mode, None);
+        assert_eq!(config.fan, FanControl::Auto);
+        assert!(!config.rainbow);
+        let writes = [
+            Switch::BatteryEco,
+            Switch::BatteryLightOff,
+            Switch::WinKeyLock,
+        ];
+        assert!(writes.into_iter().all(|switch| !config.is_on(switch)));
+    }
 
     #[test]
     fn rainbow_is_saved_and_off_by_default() {
