@@ -15,6 +15,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, Result, w};
 
+use victushub::brand;
 use victushub::layout::fit_scale;
 use victushub::text::Text;
 
@@ -136,7 +137,7 @@ pub fn show() -> Result<()> {
         let window = CreateWindowExW(
             WINDOW_EX_STYLE::default(),
             w!("VictusHubWindow"),
-            w!("Victus Gaming Hub"),
+            &HSTRING::from(brand::NAME),
             STYLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
@@ -351,7 +352,7 @@ fn confirmed(window: HWND, command: Command) -> bool {
     };
     let question = HSTRING::from(question);
     let flags = MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2;
-    unsafe { MessageBoxW(Some(window), &question, w!("Victus Gaming Hub"), flags) == IDYES }
+    unsafe { MessageBoxW(Some(window), &question, &HSTRING::from(brand::NAME), flags) == IDYES }
 }
 
 fn slide(x: f32) {

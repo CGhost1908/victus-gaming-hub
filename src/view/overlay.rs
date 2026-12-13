@@ -1,6 +1,7 @@
 //! The in-game overlay panel: live values and the switches worth reaching
 //! without leaving the game.
 
+use victushub::brand::SHORT_NAME;
 use victushub::config::{FanControl, Switch};
 use victushub::panelstyle::{PanelStyle, Section, Side};
 use victushub::protocol::Mode;
@@ -155,7 +156,7 @@ pub fn draw(canvas: &Canvas, app: &App, art: &Art, height: f32) {
         canvas.image(logo, Rect::new(EDGE, 18.0, 48.0, 24.0));
     }
     let title = Rect::new(EDGE + 58.0, 18.0, 120.0, 24.0);
-    canvas.bold("VICTUS", title, 15.0, TEXT, Align::Left);
+    canvas.bold(SHORT_NAME, title, 15.0, TEXT, Align::Left);
 
     let [gauges, stats, modes, fans, quick] = layout(style).tops;
     if let Some(top) = gauges {

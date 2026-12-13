@@ -96,6 +96,43 @@ def icon(size: int, colors: tuple) -> Image.Image:
     return image.resize((size, size), Image.LANCZOS)
 
 
+# The Store build's own mark: a hexagon, like a piece of amber.
+HEXAGON = [(0.5, 0.03), (0.91, 0.265), (0.91, 0.735), (0.5, 0.97), (0.09, 0.735), (0.09, 0.265)]
+
+
+def hexagon(size: int, colors: tuple) -> Image.Image:
+    side = size * SCALE
+    points = [(x * side, y * side) for x, y in HEXAGON]
+    shape = Image.new("L", (side, side))
+    ImageDraw.Draw(shape).polygon(points, fill=255)
+    count = 7 if size >= 128 else 4 if size >= 48 else 2
+    alpha = Image.new("L", (side, side))
+    box = (0, side * 0.04, side, side * 0.88)
+    contour_lines(ImageDraw.Draw(alpha), box, round(max(size * 0.018, 1.1) * SCALE), count)
+    alpha = ImageChops.multiply(alpha, shape)
+    stroke = round(max(size * 0.028, 1.4) * SCALE)
+    ImageDraw.Draw(alpha).line(points + points[:2], fill=255, width=stroke, joint="curve")
+    if size < 48:
+        alpha = ImageChops.lighter(alpha, shape.point(lambda v: v * 2 // 5))
+    image = gradient((side, side), *colors).convert("RGBA")
+    image.putalpha(alpha)
+    return image.resize((size, size), Image.LANCZOS)
+
+
+def store_assets() -> None:
+    folder = OUT / "store"
+    folder.mkdir(exist_ok=True)
+    for name, colors in THEMES.items():
+        # The window draws logos in a 2:1 box, so the mark is centred in one.
+        logo = Image.new("RGBA", (256, 128))
+        logo.paste(hexagon(128, colors), (64, 0))
+        logo.save(folder / f"logo_{name}.png", optimize=True)
+        hexagon(32, colors).save(folder / f"icon_{name}.png", optimize=True)
+    sizes = [16, 24, 32, 48, 64, 128, 256]
+    images = [hexagon(size, THEMES["fire"]) for size in sizes]
+    images[-1].save(folder / "app.ico", sizes=[(s, s) for s in sizes], append_images=images[:-1])
+
+
 def main() -> None:
     OUT.mkdir(exist_ok=True)
     for name, colors in THEMES.items():
@@ -105,6 +142,7 @@ def main() -> None:
     sizes = [16, 24, 32, 48, 64, 128, 256]
     images = [icon(size, THEMES["fire"]) for size in sizes]
     images[-1].save(OUT / "app.ico", sizes=[(s, s) for s in sizes], append_images=images[:-1])
+    store_assets()
     for stale in ["wordmark.png"]:
         (OUT / stale).unlink(missing_ok=True)
 

@@ -22,10 +22,18 @@ fn main() {
         "cargo:rustc-link-arg-bins=/MANIFESTUAC:level='requireAdministrator' uiAccess='false'"
     );
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=assets/app.ico");
+    // The Store build takes its logo and icons from a folder of its own.
+    let assets = if std::env::var_os("CARGO_FEATURE_STORE").is_some() {
+        "assets/store"
+    } else {
+        "assets"
+    };
+    let manifest = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets it");
+    println!("cargo:rustc-env=BRAND_ASSETS={manifest}/{assets}");
+    println!("cargo:rerun-if-changed={assets}/app.ico");
 
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets OUT_DIR"));
-    let icon = std::fs::canonicalize("assets/app.ico").expect("assets/app.ico is missing");
+    let icon = std::fs::canonicalize(format!("{assets}/app.ico")).expect("app.ico is missing");
     let script = out.join("app.rc");
     let resource = out.join("app.res");
     let icon_path = icon

@@ -188,10 +188,10 @@ pub struct Art {
 
 fn logo_png(theme: Theme) -> &'static [u8] {
     match theme {
-        Theme::Blue => include_bytes!("../../assets/logo_blue.png"),
-        Theme::Fire => include_bytes!("../../assets/logo_fire.png"),
-        Theme::Neon => include_bytes!("../../assets/logo_neon.png"),
-        Theme::Green => include_bytes!("../../assets/logo_green.png"),
+        Theme::Blue => include_bytes!(concat!(env!("BRAND_ASSETS"), "/logo_blue.png")),
+        Theme::Fire => include_bytes!(concat!(env!("BRAND_ASSETS"), "/logo_fire.png")),
+        Theme::Neon => include_bytes!(concat!(env!("BRAND_ASSETS"), "/logo_neon.png")),
+        Theme::Green => include_bytes!(concat!(env!("BRAND_ASSETS"), "/logo_green.png")),
     }
 }
 
