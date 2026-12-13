@@ -28,7 +28,7 @@ fn switch_origin(i: usize) -> (f32, f32) {
     let column = (i % 2) as f32 * (SWITCHES.w / 2.0);
     (
         SWITCHES.x + 16.0 + column,
-        SWITCHES.y + 32.0 + (i / 2) as f32 * 39.0,
+        SWITCHES.y + 38.0 + (i / 2) as f32 * 50.0,
     )
 }
 
@@ -36,8 +36,16 @@ fn switch_rect(x: f32, y: f32) -> Rect {
     Rect::new(x + SWITCHES.w / 2.0 - 86.0, y + 8.0, 46.0, 24.0)
 }
 
-/// "Start with Windows" takes the cell after the saved switches.
-const AUTOSTART_CELL: usize = Switch::ALL.len();
+/// The switches listed here; the battery ones sit on their own screens.
+const SHOWN: [Switch; 5] = [
+    Switch::WinKeyLock,
+    Switch::PowerSync,
+    Switch::Overlay,
+    Switch::Hud,
+    Switch::KeepInTray,
+];
+/// "Start with Windows" takes the cell after them.
+const AUTOSTART_CELL: usize = SHOWN.len();
 
 fn omen_rect(i: usize) -> Rect {
     let w = (OMEN.w - 28.0 - 24.0) / 4.0;
@@ -68,7 +76,7 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
     for (i, theme) in Theme::ALL.into_iter().enumerate() {
         list.push(super::hidden(theme_rect(i), Command::Theme(theme)));
     }
-    for (i, switch) in Switch::ALL.into_iter().enumerate() {
+    for (i, switch) in SHOWN.into_iter().enumerate() {
         let on = app.config.is_on(switch);
         let (x, y) = switch_origin(i);
         list.push(Widget {
@@ -101,10 +109,7 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
     let note = Rect::new(OMEN.x + 14.0, OMEN.y + 80.0, OMEN.w - 28.0, 18.0);
     canvas.text(Text::OmenKeyNote.get(), note, 11.5, MUTED, Align::Left);
     card(canvas, SWITCHES, Text::Behaviour.get(), accent);
-    let labels = Switch::ALL
-        .map(switch_text)
-        .into_iter()
-        .chain([Text::Autostart]);
+    let labels = SHOWN.map(switch_text).into_iter().chain([Text::Autostart]);
     for (i, label) in labels.enumerate() {
         let (x, y) = switch_origin(i);
         let title = Rect::new(x, y + 9.0, SWITCHES.w / 2.0 - 100.0, 22.0);
