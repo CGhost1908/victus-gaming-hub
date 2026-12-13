@@ -105,8 +105,8 @@ fn paint_heatsink(canvas: &Canvas, rect: Rect) {
 }
 
 fn paint_heatpipe(canvas: &Canvas, points: &[(f32, f32)], width: f32) {
-    canvas.curve(points, 0.45, COPPER_DARK, width);
-    canvas.curve(points, 0.45, COPPER_LIGHT, (width - 3.5).max(2.0));
+    canvas.curve(points, 0.2, COPPER_DARK, width);
+    canvas.curve(points, 0.2, COPPER_LIGHT, (width - 3.5).max(2.0));
 }
 
 fn paint_fan(canvas: &Canvas, app: &App, fan: usize, accent: u32) {
@@ -243,64 +243,49 @@ fn paint_board(canvas: &Canvas, app: &App, colors: (u32, u32)) {
     paint_fan(canvas, app, 1, colors.0);
     paint_fan(canvas, app, 0, colors.0);
 
-    // 1:1 Victus 16 Heatpipes (double U/S-sweep + upper bridge + GPU side pipe)
-    // Upper bridge pipe (left heatsink -> top of CPU -> right heatsink)
+    // 1:1 Victus 16 Heatpipes: two parallel pipes running horizontally across
+    // both heatsinks, bending at ~45° to pass flat beneath the CPU coldplate.
     paint_heatpipe(
         canvas,
         &[
-            (370.0, 102.0),
-            (430.0, 118.0),
-            (496.0, 122.0),
-            (560.0, 116.0),
-            (620.0, 102.0),
-        ],
-        6.5,
-    );
-    // Main upper parallel pipe (sweeps down around GPU/CPU to right heatsink)
-    paint_heatpipe(
-        canvas,
-        &[
-            (348.0, 106.0),
-            (380.0, 160.0),
-            (465.0, 178.0),
-            (575.0, 170.0),
-            (642.0, 110.0),
+            (256.0, 104.0),
+            (334.0, 104.0),
+            (378.0, 164.0),
+            (485.0, 164.0),
+            (580.0, 164.0),
+            (622.0, 106.0),
+            (722.0, 106.0),
         ],
         8.5,
     );
-    // Main lower parallel pipe
     paint_heatpipe(
         canvas,
         &[
-            (334.0, 110.0),
-            (370.0, 174.0),
-            (465.0, 192.0),
-            (585.0, 182.0),
-            (656.0, 114.0),
+            (256.0, 115.0),
+            (322.0, 115.0),
+            (368.0, 178.0),
+            (485.0, 178.0),
+            (590.0, 178.0),
+            (634.0, 117.0),
+            (722.0, 117.0),
         ],
         8.5,
-    );
-    // Short GPU side pipe
-    paint_heatpipe(
-        canvas,
-        &[(320.0, 110.0), (344.0, 168.0), (382.0, 206.0)],
-        6.0,
     );
 
-    // CPU Coldplate (top-center, TPN-Q263/Q264)
-    let cpu_plate = Rect::new(446.0, 106.0, 102.0, 44.0);
+    // CPU Coldplate (top-center, TPN-Q263/Q264, sits just above the pipes)
+    let cpu_plate = Rect::new(438.0, 108.0, 108.0, 44.0);
     canvas.fill(cpu_plate, 4.0, 0xFF16_1B24);
     canvas.outline(cpu_plate, 4.0, 0xFF33_4155, 1.2);
-    let cpu_die = Rect::new(480.0, 116.0, 34.0, 22.0);
+    let cpu_die = Rect::new(475.0, 119.0, 34.0, 22.0);
     canvas.fill(cpu_die, 3.0, 0xFF0E_3A5F);
     canvas.outline(cpu_die, 3.0, argb(colors.0, 220), 1.0);
     canvas.bold("CPU", cpu_die, 9.0, TEXT, Align::Center);
 
-    // GPU Coldplate (left-center, Victus stamped block)
-    let gpu_plate = Rect::new(362.0, 182.0, 92.0, 66.0);
+    // GPU Coldplate (left-center, Victus stamped block, below-left of the bend)
+    let gpu_plate = Rect::new(358.0, 184.0, 96.0, 66.0);
     canvas.fill(gpu_plate, 5.0, 0xFF16_1B24);
     canvas.outline(gpu_plate, 5.0, 0xFF33_4155, 1.2);
-    let gpu_die = Rect::new(388.0, 198.0, 40.0, 32.0);
+    let gpu_die = Rect::new(386.0, 200.0, 40.0, 32.0);
     canvas.fill(gpu_die, 3.0, 0xFF1D_4ED8);
     canvas.outline(gpu_die, 3.0, 0xFF60_A5FA, 1.0);
     canvas.bold("GPU", gpu_die, 9.5, TEXT, Align::Center);
