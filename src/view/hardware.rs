@@ -16,7 +16,7 @@ const PANEL: Rect = Rect::new(18.0, 462.0, 944.0, 168.0);
 const BODY: Rect = Rect::new(224.0, 82.0, 532.0, 352.0);
 
 /// Fan centres in logical coordinates: 0 = CPU fan (right), 1 = GPU fan (left).
-const FANS: [(f32, f32); 2] = [(674.0, 190.0), (306.0, 190.0)];
+const FANS: [(f32, f32); 2] = [(674.0, 184.0), (304.0, 184.0)];
 const FAN_R: f32 = 44.0;
 
 const BOX_W: f32 = 148.0;
@@ -29,8 +29,8 @@ const PCB_BLUE: u32 = 0xFF0D_2A60;
 const PCB_EDGE: u32 = 0xFF1A_458E;
 const COPPER_DARK: u32 = 0xFF8C_522E;
 const COPPER_LIGHT: u32 = 0xFFC5_7B49;
-const SSD_COPPER: u32 = 0xFF7D_5438;
-const SSD_EDGE: u32 = 0xFFA6_7452;
+const SSD_SILVER: u32 = 0xFF94_A3B8;
+const SSD_EDGE: u32 = 0xFFCB_D5E1;
 const RAM_GREEN: u32 = 0xFF17_5438;
 const RAM_EDGE: u32 = 0xFF23_7B52;
 
@@ -236,89 +236,106 @@ fn paint_board(canvas: &Canvas, app: &App, colors: (u32, u32)) {
     canvas.outline(pcb, 6.0, PCB_EDGE, 1.2);
 
     // Top Heatsink Fin Arrays
-    paint_heatsink(canvas, Rect::new(244.0, 92.0, 144.0, 22.0));
-    paint_heatsink(canvas, Rect::new(592.0, 92.0, 144.0, 22.0));
+    paint_heatsink(canvas, Rect::new(244.0, 92.0, 138.0, 20.0));
+    paint_heatsink(canvas, Rect::new(594.0, 92.0, 142.0, 20.0));
 
     // Fans (behind heatpipes where pipes sweep over)
     paint_fan(canvas, app, 1, colors.0);
     paint_fan(canvas, app, 0, colors.0);
 
-    // 1:1 Victus 16 Heatpipes: two parallel pipes running horizontally across
-    // both heatsinks, bending at ~45° to pass flat beneath the CPU coldplate.
+    // 1:1 Victus 16-r0xxx Heatpipes:
+    // 1) Upper parallel pipe across both heatsinks, beneath GPU/CPU blocks
     paint_heatpipe(
         canvas,
         &[
-            (256.0, 104.0),
-            (334.0, 104.0),
-            (378.0, 164.0),
-            (485.0, 164.0),
-            (580.0, 164.0),
-            (622.0, 106.0),
-            (722.0, 106.0),
+            (254.0, 105.0),
+            (334.0, 105.0),
+            (378.0, 152.0),
+            (485.0, 152.0),
+            (574.0, 152.0),
+            (618.0, 105.0),
+            (724.0, 105.0),
         ],
-        8.5,
+        8.0,
     );
+    // 2) Lower parallel pipe across both heatsinks
     paint_heatpipe(
         canvas,
         &[
-            (256.0, 115.0),
-            (322.0, 115.0),
-            (368.0, 178.0),
-            (485.0, 178.0),
-            (590.0, 178.0),
-            (634.0, 117.0),
-            (722.0, 117.0),
+            (254.0, 116.0),
+            (324.0, 116.0),
+            (368.0, 165.0),
+            (485.0, 165.0),
+            (584.0, 165.0),
+            (628.0, 116.0),
+            (724.0, 116.0),
         ],
-        8.5,
+        8.0,
+    );
+    // 3) 3rd pipe running below coldplates and wrapping around the bottom of the right fan
+    paint_heatpipe(
+        canvas,
+        &[
+            (416.0, 177.0),
+            (500.0, 177.0),
+            (586.0, 177.0),
+            (626.0, 224.0),
+            (682.0, 238.0),
+            (726.0, 220.0),
+        ],
+        7.0,
     );
 
-    // CPU Coldplate (top-center, TPN-Q263/Q264, sits just above the pipes)
-    let cpu_plate = Rect::new(438.0, 108.0, 108.0, 44.0);
+    // GPU Coldplate (upper-left-center, side-by-side with CPU)
+    let gpu_plate = Rect::new(392.0, 104.0, 88.0, 44.0);
+    canvas.fill(gpu_plate, 4.0, 0xFF16_1B24);
+    canvas.outline(gpu_plate, 4.0, 0xFF33_4155, 1.2);
+    let gpu_die = Rect::new(418.0, 114.0, 36.0, 24.0);
+    canvas.fill(gpu_die, 3.0, 0xFF1D_4ED8);
+    canvas.outline(gpu_die, 3.0, 0xFF60_A5FA, 1.0);
+    canvas.bold("GPU", gpu_die, 9.0, TEXT, Align::Center);
+
+    // CPU Coldplate (upper-right-center, side-by-side with GPU)
+    let cpu_plate = Rect::new(484.0, 102.0, 94.0, 46.0);
     canvas.fill(cpu_plate, 4.0, 0xFF16_1B24);
     canvas.outline(cpu_plate, 4.0, 0xFF33_4155, 1.2);
-    let cpu_die = Rect::new(475.0, 119.0, 34.0, 22.0);
+    let cpu_die = Rect::new(514.0, 113.0, 34.0, 24.0);
     canvas.fill(cpu_die, 3.0, 0xFF0E_3A5F);
     canvas.outline(cpu_die, 3.0, argb(colors.0, 220), 1.0);
     canvas.bold("CPU", cpu_die, 9.0, TEXT, Align::Center);
 
-    // GPU Coldplate (left-center, Victus stamped block, below-left of the bend)
-    let gpu_plate = Rect::new(358.0, 184.0, 96.0, 66.0);
-    canvas.fill(gpu_plate, 5.0, 0xFF16_1B24);
-    canvas.outline(gpu_plate, 5.0, 0xFF33_4155, 1.2);
-    let gpu_die = Rect::new(386.0, 200.0, 40.0, 32.0);
-    canvas.fill(gpu_die, 3.0, 0xFF1D_4ED8);
-    canvas.outline(gpu_die, 3.0, 0xFF60_A5FA, 1.0);
-    canvas.bold("GPU", gpu_die, 9.5, TEXT, Align::Center);
-
-    // Dual Green SODIMM RAM Modules (right-center)
+    // Dual Green SODIMM RAM Modules (left-center, right of GPU fan)
     for idx in 0..2 {
-        let ry = 196.0 + idx as f32 * 38.0;
-        let ram = Rect::new(496.0, ry, 114.0, 30.0);
+        let ry = 194.0 + idx as f32 * 38.0;
+        let ram = Rect::new(394.0, ry, 122.0, 30.0);
         canvas.fill(ram, 3.0, RAM_GREEN);
         canvas.outline(ram, 3.0, RAM_EDGE, 1.0);
         for chip in 0..4 {
-            let cx = ram.x + 10.0 + chip as f32 * 24.0;
+            let cx = ram.x + 10.0 + chip as f32 * 26.0;
             canvas.fill(Rect::new(cx, ram.y + 5.0, 16.0, 20.0), 1.5, 0xFF0D_1C14);
         }
-        if idx == 0 {
-            canvas.fill(
-                Rect::new(ram.x + 28.0, ram.y + 9.0, 56.0, 12.0),
-                1.5,
-                0xFFD8_E0E8,
-            );
-        }
+        canvas.fill(
+            Rect::new(ram.x + 26.0, ram.y + 9.0, 70.0, 12.0),
+            1.5,
+            0xFFD8_E0E8,
+        );
     }
 
-    // Dual Copper-Shielded M.2 SSDs (above battery)
-    let ssd1 = Rect::new(244.0, 274.0, 118.0, 28.0);
-    canvas.fill(ssd1, 3.0, SSD_COPPER);
-    canvas.outline(ssd1, 3.0, SSD_EDGE, 1.0);
-    canvas.bold("NVMe C:", ssd1, 9.0, 0xFFF5_E6D8, Align::Center);
+    // Angled Wi-Fi M.2 Card (between RAM and right fan)
+    let wifi = [
+        (556.0, 222.0),
+        (580.0, 236.0),
+        (566.0, 260.0),
+        (542.0, 246.0),
+    ];
+    canvas.polygon(&wifi, 0xFF1B_4D3E);
+    canvas.polygon_outline(&wifi, 0xFF34_D399, 0.8);
 
-    let ssd2 = Rect::new(618.0, 274.0, 118.0, 28.0);
-    canvas.fill(ssd2, 3.0, 0xFF5A_3F2B);
-    canvas.outline(ssd2, 3.0, 0xFF7D_5B42, 1.0);
-    canvas.bold("NVMe 2", ssd2, 9.0, 0xFFB8_A290, Align::Center);
+    // Single Silver M.2 SSD (bottom-right, above battery)
+    let ssd = Rect::new(598.0, 266.0, 136.0, 30.0);
+    canvas.fill(ssd, 3.0, SSD_SILVER);
+    canvas.outline(ssd, 3.0, SSD_EDGE, 1.0);
+    canvas.bold("NVMe C:", ssd, 9.5, 0xFF0F_172A, Align::Center);
 
     // Full-width Battery (WK04XL)
     let battery = Rect::new(244.0, 318.0, 492.0, 98.0);
@@ -419,7 +436,7 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
         accent,
     );
 
-    // Left 1: Graphics
+    // Left 1: Graphics (routed cleanly above left fan shroud to GPU coldplate)
     let gpu_temp = r.gpu.map_or_else(dash, |g| format!("{}°C", g.temp));
     let gpu_sub = r.gpu.map_or_else(dash, |g| {
         let w = g.watts.map_or_else(dash, |w| format!("{w} W"));
@@ -435,8 +452,9 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
             sub: &gpu_sub,
             points: &[
                 (r_l1.x + r_l1.w, r_l1.y + r_l1.h / 2.0),
-                (208.0, r_l1.y + r_l1.h / 2.0),
-                (388.0, 214.0),
+                (210.0, r_l1.y + r_l1.h / 2.0),
+                (210.0, 126.0),
+                (394.0, 126.0),
             ],
             selected: false,
         },
@@ -518,14 +536,14 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
                 (r_r1.x, r_r1.y + r_r1.h / 2.0),
                 (762.0, r_r1.y + r_r1.h / 2.0),
                 (762.0, 124.0),
-                (548.0, 124.0),
+                (578.0, 124.0),
             ],
             selected: false,
         },
         accent,
     );
 
-    // Right 2: Memory
+    // Right 2: Memory (routed cleanly below SSD to bottom of RAM)
     let (used, total) = r.memory;
     let r_r2 = label_box(false, 2);
     paint_callout(
@@ -537,8 +555,8 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
             sub: &format!("/ {:.1} GB", gib(total)),
             points: &[
                 (r_r2.x, r_r2.y + r_r2.h / 2.0),
-                (766.0, r_r2.y + r_r2.h / 2.0),
-                (610.0, 249.0),
+                (546.0, r_r2.y + r_r2.h / 2.0),
+                (506.0, 262.0),
             ],
             selected: false,
         },
