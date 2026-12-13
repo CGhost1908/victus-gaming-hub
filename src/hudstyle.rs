@@ -1,6 +1,6 @@
 //! How the user wants the performance bar: contents, place, size and look.
 
-use crate::look::Look;
+use crate::look::{Border, Look};
 
 /// The readings the bar can show, in the order it shows them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -129,7 +129,7 @@ impl Default for HudStyle {
             items: HudItem::ALL.iter().fold(0, |bits, item| bits | item.bit()),
             position: HudPosition::default(),
             size: HudSize::default(),
-            look: Look::default(),
+            look: Look::default().with_border(Border::Line).with_opacity(50),
         }
     }
 }
