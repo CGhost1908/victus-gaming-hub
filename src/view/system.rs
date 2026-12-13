@@ -7,15 +7,21 @@ use crate::app::App;
 use crate::command::{Command, adapter_text};
 use crate::gdip::{Align, Canvas, Rect};
 
-const GRAPHICS: Rect = Rect::new(18.0, 66.0, 944.0, 106.0);
-const BATTERY: Rect = Rect::new(18.0, 184.0, 420.0, 446.0);
-const INFO: Rect = Rect::new(450.0, 184.0, 512.0, 446.0);
+const GRAPHICS: Rect = Rect::new(18.0, 66.0, 944.0, 130.0);
+const BATTERY: Rect = Rect::new(18.0, 208.0, 420.0, 422.0);
+const INFO: Rect = Rect::new(450.0, 208.0, 512.0, 422.0);
+
+/// Half of the graphics card: one per mode.
+fn graphics_half(i: usize) -> Rect {
+    let w = (GRAPHICS.w - 28.0 - 12.0) / 2.0;
+    let x = GRAPHICS.x + 14.0 + i as f32 * (w + 12.0);
+    Rect::new(x, GRAPHICS.y + 40.0, w, 46.0)
+}
 
 pub fn widgets(app: &App, list: &mut Vec<Widget>) {
     let Some(mode) = app.graphics else { return };
     for (i, label) in [Text::Hybrid, Text::Discrete].into_iter().enumerate() {
-        let x = GRAPHICS.x + 14.0 + i as f32 * 220.0;
-        let rect = Rect::new(x, GRAPHICS.y + 40.0, 208.0, 44.0);
+        let rect = graphics_half(i);
         let command = Command::Graphics(i as u8);
         let icon = if i == 0 { Icon::Hybrid } else { Icon::Discrete };
         list.push(button(rect, command, label.get(), usize::from(mode) == i).with_icon(icon));
@@ -44,6 +50,22 @@ fn paint_graphics(canvas: &Canvas, app: &App) {
     if app.graphics.is_none() {
         let line = Rect::new(GRAPHICS.x + 16.0, GRAPHICS.y + 46.0, 700.0, 20.0);
         canvas.text(Text::NoGraphics.get(), line, 12.0, MUTED, Align::Left);
+        return;
+    }
+    let restart = Rect::new(
+        GRAPHICS.x + GRAPHICS.w - 314.0,
+        GRAPHICS.y + 10.0,
+        300.0,
+        16.0,
+    );
+    canvas.text(Text::RestartNote.get(), restart, 11.0, MUTED, Align::Right);
+    for (i, note) in [Text::HybridNote, Text::DiscreteNote]
+        .into_iter()
+        .enumerate()
+    {
+        let half = graphics_half(i);
+        let line = Rect::new(half.x, half.y + half.h + 10.0, half.w, 20.0);
+        canvas.text(note.get(), line, 11.5, MUTED, Align::Center);
     }
 }
 

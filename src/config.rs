@@ -51,14 +51,17 @@ pub enum Switch {
     BatteryEco,
     /// Turn the keyboard light off while on battery.
     BatteryLightOff,
+    /// The Alt + X panel over games.
+    Overlay,
 }
 
 impl Switch {
-    pub const ALL: [Switch; 4] = [
+    pub const ALL: [Switch; 5] = [
         Switch::WinKeyLock,
         Switch::PowerSync,
         Switch::BatteryEco,
         Switch::BatteryLightOff,
+        Switch::Overlay,
     ];
 
     fn key(self) -> &'static str {
@@ -67,6 +70,7 @@ impl Switch {
             Switch::PowerSync => "power_sync",
             Switch::BatteryEco => "battery_eco",
             Switch::BatteryLightOff => "battery_light_off",
+            Switch::Overlay => "overlay",
         }
     }
 
@@ -124,7 +128,7 @@ impl Default for Config {
             fan: FanControl::default(),
             curve: Curve::default(),
             manual: [30, 30],
-            switches: Switch::PowerSync.bit(),
+            switches: Switch::PowerSync.bit() | Switch::Overlay.bit(),
             omen_key: OmenKey::default(),
         }
     }

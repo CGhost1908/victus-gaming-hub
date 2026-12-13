@@ -51,6 +51,10 @@ pub enum Command {
     FanStep(usize, i8),
     Switch(Switch, bool),
     OmenKey(OmenKey),
+    Autostart(bool),
+    /// Handled by the overlay window itself.
+    OpenApp,
+    CloseOverlay,
 }
 
 pub fn mode_text(mode: Mode) -> Text {
@@ -89,6 +93,7 @@ pub fn switch_text(switch: Switch) -> Text {
         Switch::PowerSync => Text::PowerSync,
         Switch::BatteryEco => Text::BatteryEco,
         Switch::BatteryLightOff => Text::BatteryLight,
+        Switch::Overlay => Text::OverlaySwitch,
     }
 }
 

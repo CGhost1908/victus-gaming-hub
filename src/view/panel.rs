@@ -6,8 +6,8 @@ use victushub::protocol::Mode;
 use victushub::text::Text;
 
 use super::{
-    BORDER, Icon, MUTED, SURFACE, TEXT, Widget, bar, button, card, dash, gib, rate_text, row,
-    sparkline,
+    BORDER, Icon, MUTED, SURFACE, TEXT, Widget, bar, button, card, dash, gauge, gib, rate_text,
+    row, sparkline,
 };
 use crate::app::App;
 use crate::command::Command;
@@ -15,7 +15,6 @@ use crate::gdip::{Align, Canvas, Rect, argb};
 
 const CPU_CARD: Rect = Rect::new(18.0, 66.0, 466.0, 196.0);
 const GPU_CARD: Rect = Rect::new(496.0, 66.0, 466.0, 196.0);
-const RING_R: f32 = 36.0;
 const SMALL_Y: f32 = 274.0;
 const SMALL_W: f32 = 227.0;
 const SMALL_H: f32 = 106.0;
@@ -75,31 +74,10 @@ struct Unit<'a> {
     loads: &'a History,
 }
 
-/// Load as a ring with the temperature beneath, the way OMEN shows "My PC".
-fn paint_gauge(canvas: &Canvas, center: (f32, f32), unit: &Unit, accent: u32) {
-    const START: f32 = -90.0;
-    canvas.arc(center, RING_R, (0.0, 360.0), BORDER, 5.0);
-    if let Some(load) = unit.load.filter(|&load| load > 0) {
-        let sweep = 360.0 * load.min(100) as f32 / 100.0;
-        canvas.arc(center, RING_R, (START, sweep), argb(accent, 255), 5.0);
-    }
-    let text = unit.load.map_or_else(dash, |load| format!("{load}%"));
-    let inside = Rect::new(center.0 - RING_R, center.1 - 12.0, RING_R * 2.0, 24.0);
-    canvas.bold(&text, inside, 17.0, TEXT, Align::Center);
-    let temp = unit.temp.map_or_else(dash, |t| format!("{t}°C"));
-    let color = match unit.temp {
-        Some(t) if t >= 85 => 0xFFEF_4444,
-        Some(t) if t >= 70 => 0xFFFB_BF24,
-        Some(_) => 0xFF34_D399,
-        None => MUTED,
-    };
-    let below = Rect::new(center.0 - 50.0, center.1 + RING_R + 8.0, 100.0, 22.0);
-    canvas.bold(&temp, below, 16.0, color, Align::Center);
-}
-
 fn paint_unit(canvas: &Canvas, rect: Rect, unit: &Unit, colors: (u32, u32)) {
     card(canvas, rect, unit.title, colors.0);
-    paint_gauge(canvas, (rect.x + 64.0, rect.y + 90.0), unit, colors.0);
+    let center = (rect.x + 64.0, rect.y + 90.0);
+    gauge(canvas, center, unit.load, unit.temp, colors.0);
     let left = rect.x + 128.0;
     let width = rect.x + rect.w - 14.0 - left;
     let facts = [("Clock", &unit.clock), ("Power", &unit.watts)];

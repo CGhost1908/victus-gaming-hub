@@ -4,12 +4,14 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 
 mod app;
+mod autostart;
 mod bios;
 mod command;
 mod gdip;
 mod hub;
 mod monitor;
 mod omen_key;
+mod overlay;
 mod pawn;
 mod readings;
 mod sampler;

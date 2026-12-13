@@ -90,10 +90,11 @@ pub fn draw(canvas: &Canvas, icon: Icon, (x, y): (f32, f32), color: u32) {
             (0.0, -1.0),
             (2.0, -8.0),
         ]),
-        // A turning arrow: the firmware decides.
+        // A capital A in a ring: the firmware decides.
         Icon::Auto => {
-            ring(6.5, -30.0, 290.0);
-            path(&[(6.5, -7.5), (6.0, -3.0), (1.5, -3.5)]);
+            ring(8.0, 0.0, 360.0);
+            path(&[(-3.5, 4.0), (0.0, -4.5), (3.5, 4.0)]);
+            path(&[(-2.0, 1.0), (2.0, 1.0)]);
         }
         Icon::Max => {
             path(&[(-6.0, 1.0), (0.0, -5.0), (6.0, 1.0)]);

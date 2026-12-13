@@ -3,23 +3,23 @@
 use victushub::config::{OmenKey, Switch, Theme};
 use victushub::text::Text;
 
-use super::{Art, BORDER, FAINT, Icon, MUTED, SURFACE, TEXT, Widget, button, card, row};
+use super::{Art, FAINT, Icon, MUTED, SURFACE, TEXT, Widget, button, card, row};
 use crate::app::App;
 use crate::command::{Command, Screen, omen_key_text, switch_text, theme_text};
 use crate::gdip::{Align, Canvas, Rect, argb};
 
-const THEMES: Rect = Rect::new(18.0, 66.0, 944.0, 152.0);
-const OMEN: Rect = Rect::new(18.0, 230.0, 944.0, 108.0);
-const SWITCHES: Rect = Rect::new(18.0, 348.0, 944.0, 150.0);
-const KEYS: Rect = Rect::new(18.0, 508.0, 944.0, 122.0);
+const THEMES: Rect = Rect::new(18.0, 66.0, 944.0, 136.0);
+const OMEN: Rect = Rect::new(18.0, 212.0, 944.0, 104.0);
+const SWITCHES: Rect = Rect::new(18.0, 326.0, 944.0, 170.0);
+const KEYS: Rect = Rect::new(18.0, 506.0, 944.0, 124.0);
 
 fn theme_rect(i: usize) -> Rect {
     let w = (THEMES.w - 28.0 - 36.0) / 4.0;
     Rect::new(
         THEMES.x + 14.0 + i as f32 * (w + 12.0),
-        THEMES.y + 40.0,
+        THEMES.y + 36.0,
         w,
-        94.0,
+        90.0,
     )
 }
 
@@ -28,9 +28,16 @@ fn switch_origin(i: usize) -> (f32, f32) {
     let column = (i % 2) as f32 * (SWITCHES.w / 2.0);
     (
         SWITCHES.x + 16.0 + column,
-        SWITCHES.y + 36.0 + (i / 2) as f32 * 54.0,
+        SWITCHES.y + 34.0 + (i / 2) as f32 * 44.0,
     )
 }
+
+fn switch_rect(x: f32, y: f32) -> Rect {
+    Rect::new(x + SWITCHES.w / 2.0 - 86.0, y + 9.0, 46.0, 24.0)
+}
+
+/// "Start with Windows" takes the cell after the saved switches.
+const AUTOSTART_CELL: usize = Switch::ALL.len();
 
 fn omen_rect(i: usize) -> Rect {
     let w = (OMEN.w - 28.0 - 24.0) / 4.0;
@@ -52,6 +59,12 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
             OmenKey::Nothing => Icon::Off,
         }));
     }
+    let (x, y) = switch_origin(AUTOSTART_CELL);
+    list.push(Widget {
+        rect: switch_rect(x, y),
+        command: Command::Autostart(!app.autostart),
+        style: super::Style::Switch { on: app.autostart },
+    });
     for (i, theme) in Theme::ALL.into_iter().enumerate() {
         list.push(super::hidden(theme_rect(i), Command::Theme(theme)));
     }
@@ -59,7 +72,7 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
         let on = app.config.is_on(switch);
         let (x, y) = switch_origin(i);
         list.push(Widget {
-            rect: Rect::new(x + SWITCHES.w / 2.0 - 86.0, y + 8.0, 50.0, 26.0),
+            rect: switch_rect(x, y),
             command: Command::Switch(switch, !on),
             style: super::Style::Switch { on },
         });
@@ -74,10 +87,10 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
         let color = theme.colors().0;
         canvas.fill(rect, 8.0, SURFACE);
         if let Some(logo) = art.logo(theme) {
-            let area = Rect::new(rect.x + (rect.w - 108.0) / 2.0, rect.y + 10.0, 108.0, 54.0);
+            let area = Rect::new(rect.x + (rect.w - 108.0) / 2.0, rect.y + 8.0, 108.0, 54.0);
             canvas.image(logo, area);
         }
-        let label = Rect::new(rect.x, rect.y + 66.0, rect.w, 22.0);
+        let label = Rect::new(rect.x, rect.y + 64.0, rect.w, 22.0);
         canvas.bold(theme_text(theme).get(), label, 13.0, TEXT, Align::Center);
         let selected = app.config.theme == theme;
         let border = if selected { argb(color, 255) } else { FAINT };
@@ -88,17 +101,15 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
     let note = Rect::new(OMEN.x + 14.0, OMEN.y + 80.0, OMEN.w - 28.0, 18.0);
     canvas.text(Text::OmenKeyNote.get(), note, 11.5, MUTED, Align::Left);
     card(canvas, SWITCHES, Text::Behaviour.get(), accent);
-    for (i, switch) in Switch::ALL.into_iter().enumerate() {
+    let labels = Switch::ALL
+        .map(switch_text)
+        .into_iter()
+        .chain([Text::Autostart]);
+    for (i, label) in labels.enumerate() {
         let (x, y) = switch_origin(i);
         let title = Rect::new(x, y + 10.0, SWITCHES.w / 2.0 - 100.0, 22.0);
-        canvas.bold(switch_text(switch).get(), title, 13.0, TEXT, Align::Left);
+        canvas.bold(label.get(), title, 13.0, TEXT, Align::Left);
     }
-    canvas.line(
-        (SWITCHES.x + 16.0, SWITCHES.y + 87.0),
-        (SWITCHES.x + SWITCHES.w - 16.0, SWITCHES.y + 87.0),
-        BORDER,
-        1.0,
-    );
 
     card(canvas, KEYS, Text::Hotkeys.get(), accent);
     let keys = [
@@ -106,10 +117,11 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
         (Text::Balanced, "Ctrl + Alt + F10"),
         (Text::Performance, "Ctrl + Alt + F11"),
         (Text::MaxFanToggle, "Ctrl + Alt + F12"),
+        (Text::Overlay, "Alt + X"),
     ];
     for (i, (name, key)) in keys.iter().enumerate() {
         let x = KEYS.x + 16.0 + (i % 2) as f32 * 468.0;
-        let y = KEYS.y + 42.0 + (i / 2) as f32 * 34.0;
+        let y = KEYS.y + 36.0 + (i / 2) as f32 * 27.0;
         row(canvas, Rect::new(x, y, 444.0, 22.0), name.get(), key);
     }
 }

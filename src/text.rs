@@ -69,7 +69,7 @@ texts! {
     ToBattery: "Running on battery";
     ToCharger: "Charger connected";
     // Tray
-    OpenHub: "Open Victus Gaming Hub";
+    OpenHub: "Open app";
     MaxFan: "Max fan";
     Exit: "Exit";
     TipMax: " + max fan";
@@ -152,8 +152,14 @@ texts! {
     ThemeNeon: "Neon";
     ThemeGreen: "Venom green";
     Behaviour: "BEHAVIOUR";
+    Autostart: "Start with Windows";
+    OverlaySwitch: "In-game overlay (Alt + X)";
+    Overlay: "Overlay";
+    HybridNote: "Intel drives the screen, NVIDIA joins in games. Longer battery life.";
+    DiscreteNote: "NVIDIA drives the screen directly. More FPS, less delay, more power.";
+    RestartNote: "Switching needs a restart";
     OmenKeyTitle: "OMEN KEY";
-    OmenOpen: "Open hub";
+    OmenOpen: "Open app";
     OmenCycle: "Switch mode";
     OmenNothing: "Do nothing";
     OmenKeyNote: "While OMEN Gaming Hub is installed, this key always opens it too. Uninstall it if you do not want that.";

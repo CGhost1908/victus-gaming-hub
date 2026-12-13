@@ -9,6 +9,7 @@ use victushub::curve::LEVEL_MIN;
 use victushub::protocol::{FAN_LEVEL_CEILING, Mode};
 use victushub::text::{Text, fill};
 
+use crate::autostart;
 use crate::bios::Bios;
 pub use crate::command::{Command, Screen};
 use crate::command::{fan_text, mode_text, switch_text, theme_text};
@@ -39,6 +40,8 @@ pub struct App {
     pub message: String,
     pub screen: Screen,
     pub selected_fan: usize,
+    /// Whether the logon task exists.
+    pub autostart: bool,
     /// Battery overrides are active (Eco mode, light off).
     on_battery: bool,
     ticks: u32,
@@ -80,6 +83,7 @@ impl App {
             message: hint.into(),
             screen: Screen::default(),
             selected_fan: 0,
+            autostart: autostart::is_enabled(),
             on_battery: false,
             ticks: 0,
         };
@@ -203,6 +207,16 @@ impl App {
             }
             Command::FanStep(fan, direction) => self.step_fan(fan.min(1), direction)?,
             Command::Switch(switch, on) => self.set_switch(switch, on)?,
+            Command::Autostart(on) => {
+                if on {
+                    autostart::enable()?;
+                } else {
+                    autostart::disable()?;
+                }
+                self.autostart = on;
+                String::new()
+            }
+            Command::OpenApp | Command::CloseOverlay => String::new(),
             Command::OmenKey(omen_key) => {
                 self.config = Config {
                     omen_key,
@@ -250,6 +264,8 @@ impl App {
                     return Ok(Text::WinKeyFailed.get().into());
                 }
             }
+            // The tray registers or releases the hotkey.
+            Switch::Overlay => {}
             Switch::PowerSync => {
                 if on && let Some(mode) = self.effective_mode() {
                     system_hooks::sync_power_mode(mode);

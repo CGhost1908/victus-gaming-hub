@@ -27,6 +27,7 @@ mod app {
         pub message: String,
         pub screen: Screen,
         pub selected_fan: usize,
+        pub autostart: bool,
     }
 }
 
@@ -104,17 +105,20 @@ fn sample(theme: Theme, screen: Screen) -> app::App {
         message: String::new(),
         screen,
         selected_fan: 0,
+        autostart: true,
     }
 }
 
-fn render(app: &app::App, name: &str) {
+type Painter = fn(&gdip::Canvas, &app::App, &view::Art);
+
+fn render(app: &app::App, name: &str, size: (i32, i32), paint: Painter) {
     let art = view::Art::load(app.config.theme);
     unsafe {
         let screen = GetDC(None);
         let memory = CreateCompatibleDC(Some(screen));
-        let bitmap = CreateCompatibleBitmap(screen, view::WIDTH, view::HEIGHT);
+        let bitmap = CreateCompatibleBitmap(screen, size.0, size.1);
         SelectObject(memory, bitmap.into());
-        view::paint(&gdip::Canvas::new(memory, 1.0).expect("canvas"), app, &art);
+        paint(&gdip::Canvas::new(memory, 1.0).expect("canvas"), app, &art);
         let mut image = std::ptr::null_mut();
         GdipCreateBitmapFromHBITMAP(bitmap, HPALETTE::default(), &mut image);
         let png = GUID::from_u128(0x557cf406_1a04_11d3_9a73_0000f81ef32e);
@@ -129,8 +133,14 @@ fn main() {
     std::fs::create_dir_all(folder).expect("create target/preview");
     for screen in Screen::ALL {
         let name = format!("{folder}/{screen:?}.png");
-        render(&sample(Theme::Blue, screen), &name.replace('/', r"\"));
+        let size = (view::WIDTH, view::HEIGHT);
+        let app = sample(Theme::Blue, screen);
+        render(&app, &name.replace('/', r"\"), size, view::paint);
     }
+    let name = format!("{folder}/Overlay.png").replace('/', r"\");
+    let size = (view::overlay::WIDTH, view::overlay::HEIGHT);
+    let app = sample(Theme::Fire, Screen::Panel);
+    render(&app, &name, size, view::overlay::paint);
     println!("wrote {folder}");
     drop(session);
 }

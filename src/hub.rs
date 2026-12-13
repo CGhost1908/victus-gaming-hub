@@ -180,14 +180,20 @@ unsafe fn resize(window: HWND, position: Option<(i32, i32)>) {
 }
 
 /// Physical pixels per logical unit, from the size the window actually has.
-fn scale_of(window: HWND) -> f32 {
+fn scale_of(window: HWND, logical_width: i32) -> f32 {
     let mut area = RECT::default();
     // Fails only for a destroyed window, where the scale no longer matters.
     let _ = unsafe { GetClientRect(window, &mut area) };
-    (area.right as f32 / view::WIDTH as f32).max(0.1)
+    (area.right as f32 / logical_width as f32).max(0.1)
 }
 
-unsafe fn paint(window: HWND) {
+/// Paints off screen and copies the result, so nothing flickers. `draw` returns
+/// None when the app is busy, which keeps the old picture.
+pub unsafe fn paint_buffered(
+    window: HWND,
+    logical_width: i32,
+    draw: impl FnOnce(&Canvas) -> Option<()>,
+) {
     let mut paint = PAINTSTRUCT::default();
     let target = BeginPaint(window, &mut paint);
     let mut area = RECT::default();
@@ -195,13 +201,7 @@ unsafe fn paint(window: HWND) {
     let buffer = CreateCompatibleDC(Some(target));
     let bitmap = CreateCompatibleBitmap(target, area.right, area.bottom);
     let previous = SelectObject(buffer, bitmap.into());
-    let scale = scale_of(window);
-    let drawn = RESOURCES.with_borrow(|resources| {
-        let resources = resources.as_ref()?;
-        let canvas = Canvas::new(buffer, scale)?;
-        with_app(|app| view::paint(&canvas, app, &resources.art))
-    });
-    // Keep the old picture if the app is busy inside a BIOS call.
+    let drawn = Canvas::new(buffer, scale_of(window, logical_width)).and_then(|c| draw(&c));
     if drawn.is_some() {
         let _ = BitBlt(
             target,
@@ -221,8 +221,18 @@ unsafe fn paint(window: HWND) {
     let _ = EndPaint(window, &paint);
 }
 
-fn mouse(window: HWND, lparam: LPARAM) -> (f32, f32) {
-    let scale = scale_of(window);
+unsafe fn paint(window: HWND) {
+    paint_buffered(window, view::WIDTH, |canvas| {
+        RESOURCES.with_borrow(|resources| {
+            let resources = resources.as_ref()?;
+            with_app(|app| view::paint(canvas, app, &resources.art))
+        })
+    });
+}
+
+/// Pointer position in logical units.
+pub fn mouse(window: HWND, lparam: LPARAM, logical_width: i32) -> (f32, f32) {
+    let scale = scale_of(window, logical_width);
     let x = f32::from(lparam.0 as u16 as i16);
     let y = f32::from((lparam.0 >> 16) as u16 as i16);
     (x / scale, y / scale)
@@ -245,7 +255,7 @@ fn confirmed(window: HWND, command: Command) -> bool {
 }
 
 fn click(window: HWND, lparam: LPARAM) {
-    let (x, y) = mouse(window, lparam);
+    let (x, y) = mouse(window, lparam, view::WIDTH);
     let hit = with_app(|app| {
         let point = view::curve_point_at(app, x, y);
         let command = view::widgets(app)
@@ -309,7 +319,7 @@ unsafe extern "system" fn window_proc(
         WM_DISPLAYCHANGE => resize(window, None),
         WM_MOUSEMOVE => {
             if let Some(index) = DRAG.get() {
-                let (_, y) = mouse(window, lparam);
+                let (_, y) = mouse(window, lparam, view::WIDTH);
                 with_app(|app| {
                     let level = view::level_at(app, y);
                     app.config.curve = app.config.curve.with_point(index, level, app.fan_max);

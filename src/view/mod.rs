@@ -4,6 +4,7 @@
 mod hardware;
 mod icons;
 mod light;
+pub mod overlay;
 mod panel;
 mod performance;
 mod settings;
@@ -56,6 +57,8 @@ pub enum Style {
     Switch {
         on: bool,
     },
+    /// The small cross that closes the overlay.
+    Close,
     /// Clickable area drawn by the screen itself.
     Hidden,
 }
@@ -144,6 +147,36 @@ impl Art {
     pub fn current(&self) -> Option<&Image> {
         self.logo(self.theme)
     }
+}
+
+const RING_R: f32 = 36.0;
+
+/// Load as a ring with the temperature beneath, the way OMEN shows "My PC".
+pub fn gauge(
+    canvas: &Canvas,
+    center: (f32, f32),
+    load: Option<u32>,
+    temp: Option<u32>,
+    accent: u32,
+) {
+    const START: f32 = -90.0;
+    canvas.arc(center, RING_R, (0.0, 360.0), BORDER, 5.0);
+    if let Some(load) = load.filter(|&load| load > 0) {
+        let sweep = 360.0 * load.min(100) as f32 / 100.0;
+        canvas.arc(center, RING_R, (START, sweep), argb(accent, 255), 5.0);
+    }
+    let text = load.map_or_else(dash, |load| format!("{load}%"));
+    let inside = Rect::new(center.0 - RING_R, center.1 - 12.0, RING_R * 2.0, 24.0);
+    canvas.bold(&text, inside, 17.0, TEXT, Align::Center);
+    let color = match temp {
+        Some(t) if t >= 85 => 0xFFEF_4444,
+        Some(t) if t >= 70 => 0xFFFB_BF24,
+        Some(_) => 0xFF34_D399,
+        None => MUTED,
+    };
+    let temp = temp.map_or_else(dash, |t| format!("{t}°C"));
+    let below = Rect::new(center.0 - 50.0, center.1 + RING_R + 8.0, 100.0, 22.0);
+    canvas.bold(&temp, below, 16.0, color, Align::Center);
 }
 
 fn screen_widgets(app: &App) -> Vec<Widget> {
@@ -307,6 +340,11 @@ fn paint_widget(canvas: &Canvas, app: &App, widget: &Widget) {
                 r.x + r.h / 2.0
             };
             canvas.dot((x, r.y + r.h / 2.0), r.h / 2.0 - 3.0, TEXT);
+        }
+        Style::Close => {
+            let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+            canvas.line((x - 6.0, y - 6.0), (x + 6.0, y + 6.0), MUTED, 1.8);
+            canvas.line((x - 6.0, y + 6.0), (x + 6.0, y - 6.0), MUTED, 1.8);
         }
         Style::Hidden => {}
     }

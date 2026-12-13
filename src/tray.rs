@@ -17,7 +17,7 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
-use victushub::config::{FanControl, OmenKey, Theme, next_mode};
+use victushub::config::{FanControl, OmenKey, Switch, Theme, next_mode};
 use victushub::protocol::Mode;
 use victushub::text::{Text, fill};
 
@@ -25,6 +25,7 @@ use crate::app::{App, Command};
 use crate::command::mode_text;
 use crate::hub;
 use crate::omen_key::{self, WM_OMEN_KEY};
+use crate::overlay;
 
 const WM_TRAY: u32 = WM_APP + 1;
 /// Sent by a second launch to open the window of the running one.
@@ -42,6 +43,7 @@ const MENU_PERFORMANCE: usize = 3;
 const MENU_MAX_FAN: usize = 4;
 const MENU_OPEN: usize = 5;
 const MENU_EXIT: usize = 6;
+const MENU_OVERLAY: usize = 7;
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
@@ -136,6 +138,8 @@ pub fn execute(command: Command) -> Option<String> {
     let text = with_app(|app| app.run(command))?;
     update_tray(NIM_MODIFY);
     hub::redraw();
+    overlay::redraw();
+    sync_overlay_hotkey();
     Some(text)
 }
 
@@ -161,7 +165,25 @@ fn execute_with_notice(command: Command) {
     }
 }
 
-fn open_hub() {
+/// Alt + X belongs to us only while the overlay is switched on.
+fn sync_overlay_hotkey() {
+    let Some(on) = with_app(|app| app.config.is_on(Switch::Overlay)) else {
+        return;
+    };
+    let window = Some(MAIN.get());
+    // SAFETY: the main window lives as long as the message loop. A key taken by
+    // another program still leaves the tray menu entry.
+    unsafe {
+        let _ = UnregisterHotKey(window, MENU_OVERLAY as i32);
+        if on {
+            let modifiers = MOD_ALT | MOD_NOREPEAT;
+            let key = u32::from(VK_X.0);
+            let _ = RegisterHotKey(window, MENU_OVERLAY as i32, modifiers, key);
+        }
+    }
+}
+
+pub fn open_hub() {
     if let Err(error) = hub::show() {
         error_box(&error.to_string());
     }
@@ -181,6 +203,11 @@ fn menu_command(choice: usize) {
             }));
         }
         MENU_OPEN => open_hub(),
+        MENU_OVERLAY => {
+            if let Err(error) = overlay::toggle() {
+                error_box(&error.to_string());
+            }
+        }
         MENU_EXIT => unsafe {
             // Fails only if the window is already gone.
             let _ = DestroyWindow(MAIN.get());
@@ -229,6 +256,10 @@ fn show_menu(window: HWND) {
         };
         let item = |text: Text, key: &str| fill("{}\t{}", &[text.get(), key]);
         add(MF_STRING, MENU_OPEN, Text::OpenHub.get());
+        if with_app(|app| app.config.is_on(Switch::Overlay)) == Some(true) {
+            let entry = item(Text::Overlay, "Alt+X");
+            add(MF_STRING, MENU_OVERLAY, &entry);
+        }
         add(MF_SEPARATOR, 0, "");
         let modes = [
             (Mode::Eco, MENU_ECO, "Ctrl+Alt+F9"),
@@ -419,6 +450,7 @@ pub fn run(open_window: bool) -> Result<()> {
                 key.0 as u32,
             );
         }
+        sync_overlay_hotkey();
         SetTimer(Some(window), TIMER_UPKEEP, UPKEEP_MS, None);
         if open_window {
             open_hub();
