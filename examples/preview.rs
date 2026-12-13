@@ -137,15 +137,21 @@ fn main() {
         let app = sample(Theme::Blue, screen);
         render(&app, &name.replace('/', r"\"), size, view::paint);
     }
-    let name = format!("{folder}/Overlay.png").replace('/', r"\");
+    let name = format!("{folder}/SidePanel.png").replace('/', r"\");
     let size = (view::overlay::WIDTH, view::overlay::HEIGHT);
     let app = sample(Theme::Fire, Screen::Panel);
     render(&app, &name, size, view::overlay::paint);
     let name = format!("{folder}/Hud.png").replace('/', r"\");
-    let size = (view::hud::WIDTH, view::hud::HEIGHT);
+    let size = (view::hud::width(app.config.hud), view::hud::HEIGHT);
     render(&app, &name, size, |canvas, app, _| {
-        let accent = gdip::argb(app.config.theme.colors().0, 255);
-        view::hud::paint(canvas, &app.monitor.readings, Some(144), accent);
+        let accent = app.config.theme.colors().0;
+        view::hud::paint(
+            canvas,
+            app.config.hud,
+            &app.monitor.readings,
+            Some(144),
+            accent,
+        );
     });
     println!("wrote {folder}");
     drop(session);

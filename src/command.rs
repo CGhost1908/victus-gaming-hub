@@ -1,6 +1,7 @@
 //! What the user can ask for, and the text key that names each thing.
 
 use victushub::config::{FanControl, OmenKey, Switch, Theme};
+use victushub::hudstyle::HudStyle;
 use victushub::protocol::Mode;
 use victushub::text::Text;
 
@@ -12,16 +13,18 @@ pub enum Screen {
     Performance,
     Light,
     System,
+    Overlay,
     Settings,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 6] = [
+    pub const ALL: [Screen; 7] = [
         Screen::Panel,
         Screen::Hardware,
         Screen::Performance,
         Screen::Light,
         Screen::System,
+        Screen::Overlay,
         Screen::Settings,
     ];
 
@@ -32,6 +35,7 @@ impl Screen {
             Screen::Performance => Text::Performance,
             Screen::Light => Text::KeyboardLight,
             Screen::System => Text::System,
+            Screen::Overlay => Text::Overlay,
             Screen::Settings => Text::Settings,
         }
     }
@@ -54,6 +58,8 @@ pub enum Command {
     Switch(Switch, bool),
     OmenKey(OmenKey),
     Autostart(bool),
+    /// A new look for the performance bar.
+    Hud(HudStyle),
     /// Handled by the overlay window itself.
     OpenApp,
     CloseOverlay,

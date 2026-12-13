@@ -1,10 +1,10 @@
 //! The performance bar: one line of live numbers for the top corner.
 
 use super::{FAINT, MUTED, TEXT, dash, gib, temp_color};
-use crate::gdip::{Align, Canvas, Rect};
+use crate::gdip::{Align, Canvas, Rect, argb};
 use crate::readings::Readings;
+use victushub::hudstyle::{HudItem, HudStyle};
 
-pub const WIDTH: i32 = 524;
 pub const HEIGHT: i32 = 30;
 
 const BACKGROUND: u32 = 0xFF0C_0C0E;
@@ -14,13 +14,25 @@ const LABEL_GAP: f32 = 3.0;
 const TEMP_GAP: f32 = 1.0;
 const EDGE: f32 = 6.0;
 /// Fixed widths, so that changing numbers never move the separators.
-const COLUMNS: [(&str, f32); 5] = [
-    ("FPS", 80.0),
-    ("CPU", 118.0),
-    ("GPU", 118.0),
-    ("RAM", 108.0),
-    ("FAN", 88.0),
-];
+const fn column(item: HudItem) -> (&'static str, f32) {
+    match item {
+        HudItem::Fps => ("FPS", 80.0),
+        HudItem::Cpu => ("CPU", 118.0),
+        HudItem::Gpu => ("GPU", 118.0),
+        HudItem::Ram => ("RAM", 108.0),
+        HudItem::Fan => ("FAN", 88.0),
+    }
+}
+
+/// Logical width of the bar with the chosen readings.
+pub fn width(style: HudStyle) -> i32 {
+    let columns: f32 = HudItem::ALL
+        .into_iter()
+        .filter(|&item| style.shows(item))
+        .map(|item| column(item).1)
+        .sum();
+    (columns + 2.0 * EDGE) as i32
+}
 
 /// What one column shows; the temperature is coloured by how hot it is.
 struct Reading {
@@ -54,17 +66,26 @@ fn values(readings: &Readings, fps: Option<u32>) -> [Reading; 5] {
     ]
 }
 
-pub fn paint(canvas: &Canvas, readings: &Readings, fps: Option<u32>, accent: u32) {
+/// Fills the whole canvas with the bar.
+pub fn paint(canvas: &Canvas, style: HudStyle, readings: &Readings, fps: Option<u32>, accent: u32) {
     canvas.clear(BACKGROUND);
-    canvas.fill(
-        Rect::new(0.0, HEIGHT as f32 - 2.0, WIDTH as f32, 2.0),
-        0.0,
-        accent,
-    );
+    draw(canvas, style, readings, fps, accent);
+}
+
+/// Draws the bar at the origin, leaving the rest of the canvas alone.
+pub fn draw(canvas: &Canvas, style: HudStyle, readings: &Readings, fps: Option<u32>, accent: u32) {
+    let total = width(style) as f32;
+    canvas.fill(Rect::new(0.0, 0.0, total, HEIGHT as f32), 0.0, BACKGROUND);
+    let strip = Rect::new(0.0, HEIGHT as f32 - 2.0, total, 2.0);
+    canvas.fill(strip, 0.0, argb(accent, 255));
     let height = HEIGHT as f32;
     let mut x = EDGE;
-    for (i, ((label, width), reading)) in COLUMNS.into_iter().zip(values(readings, fps)).enumerate()
-    {
+    let shown = HudItem::ALL
+        .into_iter()
+        .zip(values(readings, fps))
+        .filter(|(item, _)| style.shows(*item));
+    for (i, (item, reading)) in shown.enumerate() {
+        let (label, width) = column(item);
         if i > 0 {
             canvas.line((x, 8.0), (x, height - 8.0), FAINT, 1.0);
         }

@@ -1,4 +1,4 @@
-//! The performance bar window: top right of the monitor in use, always on top,
+//! The performance bar window: a corner of the main display, always on top,
 //! never takes focus and lets every click through to the game.
 
 use std::cell::{Cell, RefCell};
@@ -9,10 +9,11 @@ use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Result, w};
 
+use victushub::hudstyle::HudStyle;
 use victushub::layout::fit_scale;
 
 use crate::fps::FrameWatch;
-use crate::gdip::{Session, argb};
+use crate::gdip::Session;
 use crate::hub;
 use crate::overlay;
 use crate::readings::Readings;
@@ -22,7 +23,6 @@ use crate::view::hud as bar;
 
 const TIMER_FRAMES: usize = 1;
 const FRAMES_MS: u32 = 1000;
-const OPACITY: u8 = 215;
 
 /// Everything that exists only while the bar is shown.
 struct Live {
@@ -46,7 +46,14 @@ pub fn sync(on: bool) -> Result<()> {
         (true, true) => unsafe { show() },
         // SAFETY: the window belongs to this thread.
         (false, false) => unsafe { DestroyWindow(window) },
-        _ => Ok(()),
+        // Already shown: a changed look applies at once.
+        // SAFETY: as above.
+        (true, false) => unsafe {
+            place(window);
+            redraw(window);
+            Ok(())
+        },
+        (false, true) => Ok(()),
     }
 }
 
@@ -67,7 +74,6 @@ unsafe fn show() -> Result<()> {
         Some(instance),
         None,
     )?;
-    SetLayeredWindowAttributes(window, COLORREF(0), OPACITY, LWA_ALPHA)?;
     WINDOW.set(window);
     LIVE.set(Some(Live {
         sampler: Sampler::start(window),
@@ -82,7 +88,7 @@ unsafe fn show() -> Result<()> {
     Ok(())
 }
 
-/// Keeps the bar at the top right of the main display and
+/// Keeps the bar in its chosen place on the main display and
 /// above windows that have since claimed the top.
 unsafe fn place(window: HWND) {
     // The panel covers this corner; do not climb over it.
@@ -92,20 +98,32 @@ unsafe fn place(window: HWND) {
     let Some(area) = hub::primary_area() else {
         return;
     };
-    let size = (area.right - area.left, area.bottom - area.top);
-    let scale = fit_scale(GetDpiForWindow(window), size, (bar::WIDTH, bar::HEIGHT));
-    let width = (bar::WIDTH as f32 * scale).round() as i32;
-    let height = (bar::HEIGHT as f32 * scale).round() as i32;
+    let style = current_style();
     // Fails only for a destroyed window.
+    let _ = SetLayeredWindowAttributes(window, COLORREF(0), style.opacity.alpha(), LWA_ALPHA);
+    let logical = (bar::width(style), bar::HEIGHT);
+    let available = (area.right - area.left, area.bottom - area.top);
+    let scale = fit_scale(GetDpiForWindow(window), available, logical) * style.size.factor();
+    let size = (
+        (logical.0 as f32 * scale).round() as i32,
+        (logical.1 as f32 * scale).round() as i32,
+    );
+    let edges = (area.left, area.top, area.right, area.bottom);
+    let (x, y) = style.position.origin(edges, size);
     let _ = SetWindowPos(
         window,
         Some(HWND_TOPMOST),
-        area.right - width,
-        area.top,
-        width,
-        height,
+        x,
+        y,
+        size.0,
+        size.1,
         SWP_NOACTIVATE,
     );
+}
+
+/// The saved look; the default while the app is busy.
+fn current_style() -> HudStyle {
+    with_app(|app| app.config.hud).unwrap_or_default()
 }
 
 fn redraw(window: HWND) {
@@ -114,11 +132,16 @@ fn redraw(window: HWND) {
 }
 
 unsafe fn paint(window: HWND) {
-    let accent = with_app(|app| app.config.theme.colors().0).unwrap_or(0xF0283C);
-    hub::paint_buffered(window, bar::WIDTH, |canvas| {
+    // Skipped while the app is busy; the next sample repaints.
+    let Some((accent, style)) = with_app(|app| (app.config.theme.colors().0, app.config.hud))
+    else {
+        let _ = ValidateRect(Some(window), None);
+        return;
+    };
+    hub::paint_buffered(window, bar::width(style), |canvas| {
         LIVE.with_borrow(|live| {
             let live = live.as_ref()?;
-            bar::paint(canvas, &live.readings, live.fps, argb(accent, 255));
+            bar::paint(canvas, style, &live.readings, live.fps, accent);
             Some(())
         })
     });

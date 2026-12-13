@@ -81,6 +81,10 @@ pub(super) fn icon(canvas: &Canvas, screen: Screen, (x, y): (f32, f32), color: u
             line((0.0, 4.0), (0.0, 7.0));
             line((-4.0, 7.0), (4.0, 7.0));
         }
+        Screen::Overlay => {
+            frame(-8.0, -7.0, 16.0, 13.0);
+            frame(0.0, -4.0, 5.0, 3.0);
+        }
         Screen::Settings => {
             canvas.arc((x, y), 4.0, (0.0, 360.0), color, 1.6);
             for step in 0..8 {

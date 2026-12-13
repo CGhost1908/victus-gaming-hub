@@ -225,6 +225,10 @@ impl App {
             }
             Command::FanStep(fan, direction) => self.step_fan(fan.min(1), direction)?,
             Command::Switch(switch, on) => self.set_switch(switch, on)?,
+            Command::Hud(style) => {
+                self.config.hud = style;
+                String::new()
+            }
             Command::Autostart(on) => {
                 if on {
                     autostart::enable()?;

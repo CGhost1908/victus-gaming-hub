@@ -39,6 +39,8 @@ const UPKEEP_MS: u32 = 3_000;
 const OMEN_KEY_PAUSE: Duration = Duration::from_millis(400);
 const NOTICE_MS: u32 = 1_500;
 
+const OPEN_TRIES: u32 = 50;
+const OPEN_RETRY: Duration = Duration::from_millis(200);
 const MENU_ECO: usize = 1;
 const MENU_BALANCED: usize = 2;
 const MENU_PERFORMANCE: usize = 3;
@@ -457,6 +459,18 @@ unsafe fn create_window(
     )
 }
 
+/// Asks the instance that already runs to open its window. It may still be
+/// starting and have no window yet, so this waits a while, then gives up.
+unsafe fn open_running() -> Result<()> {
+    for _ in 0..OPEN_TRIES {
+        if let Ok(running) = FindWindowW(w!("VictusHubTray"), None) {
+            return PostMessageW(Some(running), WM_OPEN, WPARAM(0), LPARAM(0));
+        }
+        std::thread::sleep(OPEN_RETRY);
+    }
+    Ok(())
+}
+
 pub fn run(open_window: bool) -> Result<()> {
     unsafe {
         let _mutex = CreateMutexW(None, true, w!("Local\\VictusHub"))?;
@@ -464,8 +478,7 @@ pub fn run(open_window: bool) -> Result<()> {
             if !open_window {
                 return Ok(());
             }
-            let running = FindWindowW(w!("VictusHubTray"), None)?;
-            return PostMessageW(Some(running), WM_OPEN, WPARAM(0), LPARAM(0));
+            return open_running();
         }
         // Without it Windows would only blur the window on scaled screens.
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);

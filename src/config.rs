@@ -1,6 +1,7 @@
 //! Settings stored as `key=value` lines. Unknown or broken lines are ignored.
 
 use crate::curve::{Curve, LEVEL_MIN};
+use crate::hudstyle::HudStyle;
 use crate::protocol::{FAN_LEVEL_CEILING, Mode};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -128,6 +129,8 @@ pub struct Config {
     pub omen_key: OmenKey,
     /// The keyboard light cycles through all colours.
     pub rainbow: bool,
+    /// How the performance bar looks.
+    pub hud: HudStyle,
 }
 
 impl Default for Config {
@@ -141,6 +144,7 @@ impl Default for Config {
             switches: Switch::PowerSync.bit() | Switch::Overlay.bit() | Switch::TrayIcon.bit(),
             omen_key: OmenKey::default(),
             rainbow: false,
+            hud: HudStyle::default(),
         }
     }
 }
@@ -255,7 +259,10 @@ impl Config {
                 manual: parse_manual(value).unwrap_or(self.manual),
                 ..self
             },
-            _ => self,
+            _ => Config {
+                hud: self.hud.apply(key, value),
+                ..self
+            },
         }
     }
 
@@ -283,6 +290,7 @@ impl Config {
         }
         let rainbow = if self.rainbow { "on" } else { "off" };
         text.push_str(&format!("rainbow={rainbow}\n"));
+        text.push_str(&self.hud.to_text());
         for switch in Switch::ALL {
             let state = if self.is_on(switch) { "on" } else { "off" };
             text.push_str(&format!("{}={state}\n", switch.key()));

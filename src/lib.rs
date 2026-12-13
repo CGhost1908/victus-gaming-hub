@@ -3,6 +3,7 @@ pub mod config;
 pub mod curve;
 pub mod frames;
 pub mod history;
+pub mod hudstyle;
 pub mod layout;
 pub mod msr;
 pub mod protocol;

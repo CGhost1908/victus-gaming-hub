@@ -10,8 +10,8 @@ use crate::gdip::{Align, Canvas, Rect, argb};
 
 const THEMES: Rect = Rect::new(18.0, 66.0, 944.0, 136.0);
 const OMEN: Rect = Rect::new(18.0, 212.0, 944.0, 104.0);
-const SWITCHES: Rect = Rect::new(18.0, 326.0, 944.0, 196.0);
-const KEYS: Rect = Rect::new(18.0, 532.0, 944.0, 98.0);
+const SWITCHES: Rect = Rect::new(18.0, 326.0, 944.0, 144.0);
+const KEYS: Rect = Rect::new(18.0, 480.0, 944.0, 98.0);
 
 fn theme_rect(i: usize) -> Rect {
     let w = (THEMES.w - 28.0 - 36.0) / 4.0;
@@ -36,14 +36,8 @@ fn switch_rect(x: f32, y: f32) -> Rect {
     Rect::new(x + SWITCHES.w / 2.0 - 86.0, y + 8.0, 46.0, 24.0)
 }
 
-/// The switches listed here; the battery ones sit on their own screens.
-const SHOWN: [Switch; 5] = [
-    Switch::WinKeyLock,
-    Switch::PowerSync,
-    Switch::Overlay,
-    Switch::Hud,
-    Switch::TrayIcon,
-];
+/// The switches listed here; battery and overlay ones sit on their own screens.
+const SHOWN: [Switch; 3] = [Switch::WinKeyLock, Switch::PowerSync, Switch::TrayIcon];
 /// "Start with Windows" takes the cell after them.
 const AUTOSTART_CELL: usize = SHOWN.len();
 
