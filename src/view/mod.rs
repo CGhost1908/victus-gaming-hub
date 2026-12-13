@@ -10,29 +10,30 @@ mod system;
 
 use victushub::config::Theme;
 use victushub::history::{HISTORY_LEN, History};
-use victushub::text::Text;
+use victushub::protocol::Mode;
 
 use crate::app::App;
-use crate::command::{Command, Screen, mode_text};
-use crate::gdip::{Align, Canvas, Image, Rect, argb};
+use crate::command::{Command, Screen};
+use crate::gdip::{Align, Canvas, Rect, argb};
 
 pub use performance::{curve_point_at, level_at};
 
 pub const WIDTH: i32 = 980;
 pub const HEIGHT: i32 = 660;
 
-pub const BACKGROUND: u32 = 0xFF05_0608;
-pub const SIDEBAR: u32 = 0xFF0A_0B10;
-pub const CARD: u32 = 0xFF0F_1117;
-pub const BUTTON: u32 = 0xFF18_1B24;
-pub const TEXT: u32 = 0xFFF2_F4F8;
-pub const MUTED: u32 = 0xFF8B_90A0;
-pub const FAINT: u32 = 0xFF2A_2D3A;
+pub const BACKGROUND: u32 = 0xFF0B_0D10;
+pub const HEADER: u32 = 0xFF0F_1318;
+pub const CARD: u32 = 0xFF11_151B;
+pub const SURFACE: u32 = 0xFF0D_1117;
+pub const BUTTON: u32 = 0xFF16_1B22;
+pub const TEXT: u32 = 0xFFF2_F5FA;
+pub const MUTED: u32 = 0xFF7E_8898;
+pub const BORDER: u32 = 0xFF1E_2530;
+pub const FAINT: u32 = 0xFF25_2D3A;
 
-/// Area right of the sidebar where screens draw.
-pub const CONTENT: Rect = Rect::new(220.0, 20.0, 740.0, 596.0);
-const NAV_TOP: f32 = 150.0;
-const NAV_HEIGHT: f32 = 42.0;
+pub const TOP_H: f32 = 52.0;
+/// Full-width content area below the top navigation bar.
+pub const CONTENT: Rect = Rect::new(18.0, 66.0, 944.0, 566.0);
 
 pub enum Style {
     Button {
@@ -87,38 +88,48 @@ pub fn hidden(rect: Rect, command: Command) -> Widget {
     }
 }
 
-/// Theme logo: decoded only while the window is open.
-pub struct Art {
-    pub logo: Option<Image>,
-}
+/// Theme art placeholder (vector logo is drawn directly in the top bar).
+pub struct Art;
 
 impl Art {
-    pub fn load(theme: Theme) -> Art {
-        let logo: &[u8] = match theme {
-            Theme::Blue => include_bytes!("../../assets/logo_blue.png"),
-            Theme::Fire => include_bytes!("../../assets/logo_fire.png"),
-            Theme::Neon => include_bytes!("../../assets/logo_neon.png"),
-            Theme::Green => include_bytes!("../../assets/logo_green.png"),
-        };
-        Art {
-            logo: Image::load(logo),
-        }
+    pub fn load(_theme: Theme) -> Art {
+        Art
+    }
+}
+
+fn nav_label(screen: Screen) -> &'static str {
+    match screen {
+        Screen::Light => "Keyboard",
+        _ => screen.text().get(),
+    }
+}
+
+fn nav_width(screen: Screen) -> f32 {
+    match screen {
+        Screen::Panel => 92.0,
+        Screen::Hardware => 86.0,
+        Screen::Performance => 104.0,
+        Screen::Light => 86.0,
+        Screen::System => 76.0,
+        Screen::Settings => 80.0,
     }
 }
 
 pub fn widgets(app: &App) -> Vec<Widget> {
-    let mut list: Vec<Widget> = Screen::ALL
-        .into_iter()
-        .enumerate()
-        .map(|(i, screen)| Widget {
-            rect: Rect::new(14.0, NAV_TOP + i as f32 * NAV_HEIGHT, 186.0, 36.0),
+    let mut list = Vec::new();
+    let mut x = 134.0;
+    for screen in Screen::ALL {
+        let w = nav_width(screen);
+        list.push(Widget {
+            rect: Rect::new(x, 10.0, w, 32.0),
             command: Command::Screen(screen),
             style: Style::Nav {
-                label: screen.text().get(),
+                label: nav_label(screen),
                 active: app.screen == screen,
             },
-        })
-        .collect();
+        });
+        x += w + 4.0;
+    }
     match app.screen {
         Screen::Panel => panel::widgets(app, &mut list),
         Screen::Hardware => hardware::widgets(app, &mut list),
@@ -130,23 +141,23 @@ pub fn widgets(app: &App) -> Vec<Widget> {
     list
 }
 
-/// Card background with a small caption.
-pub fn card(canvas: &Canvas, rect: Rect, title: &str, accent: u32) {
-    canvas.fill(rect, 10.0, CARD);
-    canvas.outline(rect, 10.0, argb(accent, 50), 1.0);
-    let area = Rect::new(rect.x + 16.0, rect.y + 8.0, rect.w - 32.0, 18.0);
-    canvas.bold(title, area, 11.0, MUTED, Align::Left);
+/// Flat obsidian card with a crisp 1px hairline border and uppercase caption.
+pub fn card(canvas: &Canvas, rect: Rect, title: &str, _accent: u32) {
+    canvas.fill(rect, 8.0, CARD);
+    canvas.outline(rect, 8.0, BORDER, 1.0);
+    let area = Rect::new(rect.x + 14.0, rect.y + 10.0, rect.w - 28.0, 16.0);
+    canvas.bold(title, area, 10.5, MUTED, Align::Left);
 }
 
-/// "name ........ value" row.
+/// "name ........ value" row with monospace value.
 pub fn row(canvas: &Canvas, rect: Rect, name: &str, value: &str) {
     canvas.text(name, rect, 12.0, MUTED, Align::Left);
-    canvas.text(value, rect, 12.0, TEXT, Align::Right);
+    canvas.mono(value, rect, 12.0, TEXT, Align::Right);
 }
 
 /// Horizontal level bar, `fraction` from 0 to 1.
 pub fn bar(canvas: &Canvas, rect: Rect, fraction: f32, color: u32) {
-    canvas.fill(rect, rect.h / 2.0, FAINT);
+    canvas.fill(rect, rect.h / 2.0, BORDER);
     let width = rect.w * fraction.clamp(0.0, 1.0);
     if width >= rect.h {
         let filled = Rect::new(rect.x, rect.y, width, rect.h);
@@ -173,8 +184,8 @@ pub fn sparkline(canvas: &Canvas, rect: Rect, history: &History, max: f32, color
     let mut area = points.clone();
     area.push((rect.x + rect.w, bottom));
     area.push((start, bottom));
-    canvas.polygon(&area, argb(color, 40));
-    canvas.polyline(&points, argb(color, 255), 1.6);
+    canvas.polygon(&area, argb(color, 34));
+    canvas.polyline(&points, argb(color, 255), 1.8);
 }
 
 pub fn dash() -> String {
@@ -199,26 +210,24 @@ fn paint_widget(canvas: &Canvas, app: &App, widget: &Widget) {
     let r = widget.rect;
     match widget.style {
         Style::Button { label, active } => {
-            // Flat and dim; the selected one is marked by its border and tint.
-            canvas.fill(r, 8.0, BUTTON);
             if active {
-                canvas.fill(r, 8.0, argb(accent, 55));
-                canvas.outline(r, 8.0, argb(accent, 255), 1.5);
-                canvas.bold(label, r, 13.0, TEXT, Align::Center);
+                canvas.fill(r, 6.0, argb(accent, 34));
+                canvas.outline(r, 6.0, argb(accent, 255), 1.5);
+                canvas.bold(label, r, 12.5, TEXT, Align::Center);
             } else {
-                canvas.outline(r, 8.0, FAINT, 1.0);
-                canvas.text(label, r, 13.0, TEXT, Align::Center);
+                canvas.fill(r, 6.0, BUTTON);
+                canvas.outline(r, 6.0, FAINT, 1.0);
+                canvas.text(label, r, 12.5, 0xFFD2_DAE6, Align::Center);
             }
         }
         Style::Nav { label, active } => {
             if active {
-                canvas.fill(r, 8.0, argb(accent, 28));
-                let marker = Rect::new(r.x, r.y + 8.0, 3.0, r.h - 16.0);
-                canvas.fill(marker, 1.5, argb(accent, 255));
+                canvas.fill(r, 6.0, argb(accent, 28));
+                canvas.outline(r, 6.0, argb(accent, 220), 1.0);
+                canvas.bold(label, r, 12.5, TEXT, Align::Center);
+            } else {
+                canvas.text(label, r, 12.5, MUTED, Align::Center);
             }
-            let text = Rect::new(r.x + 18.0, r.y, r.w - 18.0, r.h);
-            let color = if active { TEXT } else { MUTED };
-            canvas.bold(label, text, 13.0, color, Align::Left);
         }
         Style::Swatch { color, selected } => {
             canvas.fill(r, r.w / 2.0, argb(color, 255));
@@ -228,7 +237,7 @@ fn paint_widget(canvas: &Canvas, app: &App, widget: &Widget) {
             }
         }
         Style::Switch { on } => {
-            let track = if on { argb(accent, 190) } else { FAINT };
+            let track = if on { argb(accent, 200) } else { FAINT };
             canvas.fill(r, r.h / 2.0, track);
             let x = if on {
                 r.x + r.w - r.h / 2.0
@@ -241,47 +250,82 @@ fn paint_widget(canvas: &Canvas, app: &App, widget: &Widget) {
     }
 }
 
-fn paint_sidebar(canvas: &Canvas, app: &App, art: &Art) {
-    let (from, _) = app.config.theme.colors();
-    canvas.fill(Rect::new(0.0, 0.0, 208.0, HEIGHT as f32), 0.0, SIDEBAR);
-    if let Some(logo) = &art.logo {
-        canvas.image(logo, Rect::new(46.0, 18.0, 116.0, 58.0));
-    }
+fn paint_topbar(canvas: &Canvas, app: &App, _art: &Art) {
+    let accent = app.config.theme.colors().0;
+    canvas.fill(Rect::new(0.0, 0.0, WIDTH as f32, TOP_H), 0.0, HEADER);
+    canvas.line((0.0, TOP_H), (WIDTH as f32, TOP_H), BORDER, 1.0);
+
+    // Geometric Victus V-mark
+    let v_outer = [
+        (19.0, 17.0),
+        (31.0, 34.0),
+        (43.0, 17.0),
+        (38.0, 17.0),
+        (31.0, 27.0),
+        (24.0, 17.0),
+    ];
+    canvas.polygon_outline(&v_outer, argb(accent, 255), 1.8);
+    canvas.line((25.0, 20.5), (37.0, 20.5), argb(accent, 140), 1.1);
     canvas.bold(
-        "V I C T U S",
-        Rect::new(0.0, 84.0, 208.0, 26.0),
-        19.0,
+        "VICTUS",
+        Rect::new(50.0, 15.0, 74.0, 22.0),
+        13.5,
         TEXT,
-        Align::Center,
+        Align::Left,
     );
-    canvas.text(
-        "G A M I N G   H U B",
-        Rect::new(0.0, 110.0, 208.0, 18.0),
-        10.5,
-        argb(from, 255),
-        Align::Center,
-    );
-    let readings = &app.monitor.readings;
-    let cpu = readings
+
+    // Right live telemetry pill
+    let pill = Rect::new(724.0, 11.0, 238.0, 30.0);
+    canvas.fill(pill, 6.0, SURFACE);
+    canvas.outline(pill, 6.0, BORDER, 1.0);
+    canvas.dot((pill.x + 14.0, pill.y + 15.0), 3.5, argb(accent, 255));
+
+    let mode_short = match app.config.mode {
+        Some(Mode::Eco) => "ECO",
+        Some(Mode::Balanced) => "BAL",
+        Some(Mode::Performance) => "PERF",
+        None => "—",
+    };
+    let r = &app.monitor.readings;
+    let cpu = r
         .cpu
         .package
-        .or(readings.sensor)
+        .or(r.sensor)
         .map_or_else(dash, |t| format!("{t}°"));
-    let gpu = readings.gpu.map_or_else(dash, |g| format!("{}°", g.temp));
-    let mode = app.config.mode.map_or(Text::NoMode, mode_text).get();
-    let lines = [
-        (mode.to_string(), TEXT),
-        (format!("CPU {cpu}   ·   GPU {gpu}"), MUTED),
-    ];
-    for (i, (text, color)) in lines.iter().enumerate() {
-        let rect = Rect::new(22.0, 560.0 + i as f32 * 22.0, 170.0, 20.0);
-        canvas.text(text, rect, 12.0, *color, Align::Left);
-    }
+    let gpu = r.gpu.map_or_else(dash, |g| format!("{}°", g.temp));
+
+    canvas.mono_bold(
+        mode_short,
+        Rect::new(pill.x + 24.0, pill.y, 38.0, pill.h),
+        11.5,
+        TEXT,
+        Align::Left,
+    );
+    canvas.line(
+        (pill.x + 66.0, pill.y + 8.0),
+        (pill.x + 66.0, pill.y + 22.0),
+        FAINT,
+        1.0,
+    );
+    canvas.mono(
+        &format!("CPU {cpu}"),
+        Rect::new(pill.x + 74.0, pill.y, 74.0, pill.h),
+        11.5,
+        argb(accent, 255),
+        Align::Left,
+    );
+    canvas.mono(
+        &format!("GPU {gpu}"),
+        Rect::new(pill.x + 152.0, pill.y, 78.0, pill.h),
+        11.5,
+        MUTED,
+        Align::Right,
+    );
 }
 
 pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
     canvas.clear(BACKGROUND);
-    paint_sidebar(canvas, app, art);
+    paint_topbar(canvas, app, art);
     match app.screen {
         Screen::Panel => panel::paint(canvas, app),
         Screen::Hardware => hardware::paint(canvas, app),
@@ -293,11 +337,13 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
     for widget in widgets(app) {
         paint_widget(canvas, app, &widget);
     }
-    canvas.text(
-        &app.message,
-        Rect::new(CONTENT.x, 628.0, CONTENT.w, 22.0),
-        12.0,
-        MUTED,
-        Align::Center,
-    );
+    if !app.message.is_empty() {
+        canvas.text(
+            &app.message,
+            Rect::new(CONTENT.x, 636.0, CONTENT.w, 20.0),
+            11.5,
+            MUTED,
+            Align::Center,
+        );
+    }
 }

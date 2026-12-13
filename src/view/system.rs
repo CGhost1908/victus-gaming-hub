@@ -2,30 +2,38 @@
 
 use victushub::text::{Text, fill};
 
-use super::{MUTED, Widget, bar, button, card, dash, gib, row};
+use super::{BORDER, MUTED, TEXT, Widget, bar, button, card, dash, gib, row};
 use crate::app::App;
 use crate::command::{Command, adapter_text};
 use crate::gdip::{Align, Canvas, Rect};
 
-const GRAPHICS: Rect = Rect::new(220.0, 20.0, 740.0, 100.0);
-const BATTERY: Rect = Rect::new(220.0, 132.0, 740.0, 200.0);
-const INFO: Rect = Rect::new(220.0, 344.0, 740.0, 200.0);
+const GRAPHICS: Rect = Rect::new(18.0, 66.0, 944.0, 106.0);
+const BATTERY: Rect = Rect::new(18.0, 184.0, 420.0, 446.0);
+const INFO: Rect = Rect::new(450.0, 184.0, 512.0, 446.0);
 
 pub fn widgets(app: &App, list: &mut Vec<Widget>) {
     let Some(mode) = app.graphics else { return };
     for (i, label) in [Text::Hybrid, Text::Discrete].into_iter().enumerate() {
-        let x = GRAPHICS.x + 16.0 + i as f32 * 168.0;
-        let rect = Rect::new(x, GRAPHICS.y + 40.0, 160.0, 38.0);
+        let x = GRAPHICS.x + 14.0 + i as f32 * 220.0;
+        let rect = Rect::new(x, GRAPHICS.y + 40.0, 208.0, 44.0);
         let command = Command::Graphics(i as u8);
         list.push(button(rect, command, label.get(), usize::from(mode) == i));
     }
 }
 
-fn lines(canvas: &Canvas, rect: Rect, top: f32, items: &[(&str, String)]) {
+fn lines(canvas: &Canvas, rect: Rect, top: f32, step: f32, items: &[(&str, String)]) {
     for (i, (name, value)) in items.iter().enumerate() {
-        let y = rect.y + top + i as f32 * 24.0;
+        let y = rect.y + top + i as f32 * step;
         let line = Rect::new(rect.x + 16.0, y, rect.w - 32.0, 20.0);
         row(canvas, line, name, value);
+        if i + 1 < items.len() {
+            canvas.line(
+                (rect.x + 16.0, y + step - 10.0),
+                (rect.x + rect.w - 16.0, y + step - 10.0),
+                BORDER,
+                1.0,
+            );
+        }
     }
 }
 
@@ -33,7 +41,7 @@ fn paint_graphics(canvas: &Canvas, app: &App) {
     let accent = app.config.theme.colors().0;
     card(canvas, GRAPHICS, Text::GraphicsModeTitle.get(), accent);
     if app.graphics.is_none() {
-        let line = Rect::new(GRAPHICS.x + 16.0, GRAPHICS.y + 44.0, 700.0, 20.0);
+        let line = Rect::new(GRAPHICS.x + 16.0, GRAPHICS.y + 46.0, 700.0, 20.0);
         canvas.text(Text::NoGraphics.get(), line, 12.0, MUTED, Align::Left);
     }
 }
@@ -43,9 +51,19 @@ fn paint_battery(canvas: &Canvas, app: &App) {
     let r = &app.monitor.readings;
     card(canvas, BATTERY, Text::BatteryTitle.get(), accent);
     let percent = r.power.percent;
+    let charge = percent.map_or_else(dash, |p| format!("{p}%"));
+    canvas.mono_bold(
+        &charge,
+        Rect::new(BATTERY.x + 16.0, BATTERY.y + 38.0, 120.0, 42.0),
+        34.0,
+        TEXT,
+        Align::Left,
+    );
+
     let fraction = f32::from(percent.unwrap_or(0)) / 100.0;
-    let level = Rect::new(BATTERY.x + 16.0, BATTERY.y + 40.0, BATTERY.w - 32.0, 10.0);
+    let level = Rect::new(BATTERY.x + 16.0, BATTERY.y + 92.0, BATTERY.w - 32.0, 8.0);
     bar(canvas, level, fraction, accent);
+
     let battery = &r.battery;
     let watts = |text: Text, mw: i64| fill(text.get(), &[&format!("{:.1}", mw as f64 / 1000.0)]);
     let mwh = |v: Option<i64>| v.map_or_else(dash, |v| format!("{:.1} Wh", v as f64 / 1000.0));
@@ -55,7 +73,6 @@ fn paint_battery(canvas: &Canvas, app: &App) {
         (true, _) => Text::PluggedIn.get().into(),
         (false, None) => Text::OnBattery.get().into(),
     };
-    let charge = percent.map_or_else(dash, |p| format!("{p}%"));
     let health = battery.health().map_or_else(dash, |h| format!("{h}%"));
     let capacity = format!("{} / {}", mwh(battery.full), mwh(battery.design));
     let adapter = r
@@ -64,7 +81,8 @@ fn paint_battery(canvas: &Canvas, app: &App) {
     lines(
         canvas,
         BATTERY,
-        62.0,
+        128.0,
+        46.0,
         &[
             (Text::Charge.get(), charge),
             (Text::State.get(), state),
@@ -97,7 +115,8 @@ pub fn paint(canvas: &Canvas, app: &App) {
     lines(
         canvas,
         INFO,
-        36.0,
+        52.0,
+        54.0,
         &[
             (Text::Model.get(), text(&info.model)),
             (Text::CpuRow.get(), text(&info.cpu)),

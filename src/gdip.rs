@@ -2,7 +2,6 @@
 
 use windows::Win32::Graphics::Gdi::HDC;
 use windows::Win32::Graphics::GdiPlus::*;
-use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::core::{HSTRING, w};
 
 #[derive(Clone, Copy)]
@@ -57,26 +56,6 @@ impl Drop for Session {
     }
 }
 
-pub struct Image(*mut GpImage);
-
-impl Image {
-    /// Decodes an embedded PNG.
-    pub fn load(bytes: &[u8]) -> Option<Image> {
-        unsafe {
-            let stream = SHCreateMemStream(Some(bytes))?;
-            let mut bitmap = std::ptr::null_mut();
-            let status = GdipCreateBitmapFromStream(&stream, &mut bitmap);
-            (status == Ok).then_some(Image(bitmap.cast()))
-        }
-    }
-}
-
-impl Drop for Image {
-    fn drop(&mut self) {
-        unsafe { GdipDisposeImage(self.0) };
-    }
-}
-
 pub fn argb(rgb: u32, alpha: u8) -> u32 {
     (u32::from(alpha) << 24) | (rgb & 0x00FF_FFFF)
 }
@@ -102,11 +81,6 @@ impl Canvas {
 
     pub fn clear(&self, color: u32) {
         unsafe { GdipGraphicsClear(self.0, color) };
-    }
-
-    /// Draws the image scaled into `rect`.
-    pub fn image(&self, image: &Image, rect: Rect) {
-        unsafe { GdipDrawImageRect(self.0, image.0, rect.x, rect.y, rect.w, rect.h) };
     }
 
     fn with_pen(&self, color: u32, width: f32, draw: impl FnOnce(*mut GpPen)) {
@@ -172,25 +146,29 @@ impl Canvas {
     }
 
     fn rounded(rect: Rect, radius: f32, draw: impl FnOnce(*mut GpPath)) {
-        let d = radius * 2.0;
         unsafe {
             let mut path = std::ptr::null_mut();
             if GdipCreatePath(FillModeAlternate, &mut path) != Ok {
                 return;
             }
-            GdipAddPathArc(path, rect.x, rect.y, d, d, 180.0, 90.0);
-            GdipAddPathArc(path, rect.x + rect.w - d, rect.y, d, d, 270.0, 90.0);
-            GdipAddPathArc(
-                path,
-                rect.x + rect.w - d,
-                rect.y + rect.h - d,
-                d,
-                d,
-                0.0,
-                90.0,
-            );
-            GdipAddPathArc(path, rect.x, rect.y + rect.h - d, d, d, 90.0, 90.0);
-            GdipClosePathFigure(path);
+            if radius <= 0.5 {
+                GdipAddPathRectangle(path, rect.x, rect.y, rect.w, rect.h);
+            } else {
+                let d = (radius * 2.0).min(rect.w).min(rect.h);
+                GdipAddPathArc(path, rect.x, rect.y, d, d, 180.0, 90.0);
+                GdipAddPathArc(path, rect.x + rect.w - d, rect.y, d, d, 270.0, 90.0);
+                GdipAddPathArc(
+                    path,
+                    rect.x + rect.w - d,
+                    rect.y + rect.h - d,
+                    d,
+                    d,
+                    0.0,
+                    90.0,
+                );
+                GdipAddPathArc(path, rect.x, rect.y + rect.h - d, d, d, 90.0, 90.0);
+                GdipClosePathFigure(path);
+            }
             draw(path);
             GdipDeletePath(path);
         }
@@ -222,6 +200,34 @@ impl Canvas {
         });
     }
 
+    pub fn dashed_line(&self, from: (f32, f32), to: (f32, f32), color: u32, width: f32) {
+        self.with_pen(color, width, |pen| unsafe {
+            GdipSetPenDashStyle(pen, DashStyleDash);
+            GdipDrawLine(self.0, pen, from.0, from.1, to.0, to.1);
+        });
+    }
+
+    /// Smooth cardinal spline through `points` (e.g. curved heatpipes).
+    pub fn curve(&self, points: &[(f32, f32)], tension: f32, color: u32, width: f32) {
+        if points.len() < 2 {
+            return;
+        }
+        let pts = Self::points(points);
+        self.with_pen(color, width, |pen| unsafe {
+            GdipDrawCurve2(self.0, pen, pts.as_ptr(), pts.len() as i32, tension);
+        });
+    }
+
+    pub fn polygon_outline(&self, points: &[(f32, f32)], color: u32, width: f32) {
+        if points.len() < 2 {
+            return;
+        }
+        let pts = Self::points(points);
+        self.with_pen(color, width, |pen| unsafe {
+            GdipDrawPolygon(self.0, pen, pts.as_ptr(), pts.len() as i32);
+        });
+    }
+
     pub fn dot(&self, center: (f32, f32), radius: f32, color: u32) {
         let rect = Rect::new(
             center.0 - radius,
@@ -233,14 +239,58 @@ impl Canvas {
     }
 
     pub fn text(&self, text: &str, rect: Rect, size: f32, color: u32, align: Align) {
-        self.styled(text, rect, (size, Weight::Regular), color, align);
+        self.styled(
+            w!("Segoe UI"),
+            text,
+            rect,
+            (size, Weight::Regular),
+            color,
+            align,
+        );
     }
 
     pub fn bold(&self, text: &str, rect: Rect, size: f32, color: u32, align: Align) {
-        self.styled(text, rect, (size, Weight::Bold), color, align);
+        self.styled(
+            w!("Segoe UI"),
+            text,
+            rect,
+            (size, Weight::Bold),
+            color,
+            align,
+        );
     }
 
-    fn styled(&self, text: &str, rect: Rect, font: (f32, Weight), color: u32, align: Align) {
+    pub fn mono(&self, text: &str, rect: Rect, size: f32, color: u32, align: Align) {
+        self.styled(
+            w!("Consolas"),
+            text,
+            rect,
+            (size, Weight::Regular),
+            color,
+            align,
+        );
+    }
+
+    pub fn mono_bold(&self, text: &str, rect: Rect, size: f32, color: u32, align: Align) {
+        self.styled(
+            w!("Consolas"),
+            text,
+            rect,
+            (size, Weight::Bold),
+            color,
+            align,
+        );
+    }
+
+    fn styled(
+        &self,
+        family_name: windows::core::PCWSTR,
+        text: &str,
+        rect: Rect,
+        font: (f32, Weight),
+        color: u32,
+        align: Align,
+    ) {
         let (size, weight) = font;
         let style = match weight {
             Weight::Regular => FontStyleRegular,
@@ -249,8 +299,7 @@ impl Canvas {
         let text = HSTRING::from(text);
         unsafe {
             let mut family = std::ptr::null_mut();
-            if GdipCreateFontFamilyFromName(w!("Segoe UI"), std::ptr::null_mut(), &mut family) != Ok
-            {
+            if GdipCreateFontFamilyFromName(family_name, std::ptr::null_mut(), &mut family) != Ok {
                 return;
             }
             let mut font = std::ptr::null_mut();

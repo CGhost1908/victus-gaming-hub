@@ -3,17 +3,16 @@
 use victushub::config::FanControl;
 use victushub::curve::{LEVEL_MIN, TEMPERATURES};
 use victushub::protocol::Mode;
-
-use super::{FAINT, MUTED, TEXT, Widget, button, card, dash, row};
-use crate::app::App;
 use victushub::text::{Text, fill};
 
+use super::{BORDER, MUTED, SURFACE, TEXT, Widget, button, card, dash, row};
+use crate::app::App;
 use crate::command::{Command, Screen};
 use crate::gdip::{Align, Canvas, Rect, argb};
 
-const MODES: Rect = Rect::new(220.0, 20.0, 740.0, 126.0);
-const FANS: Rect = Rect::new(220.0, 158.0, 740.0, 458.0);
-const GRAPH: Rect = Rect::new(290.0, 288.0, 470.0, 280.0);
+const MODES: Rect = Rect::new(18.0, 66.0, 944.0, 114.0);
+const FANS: Rect = Rect::new(18.0, 192.0, 944.0, 438.0);
+const GRAPH: Rect = Rect::new(56.0, 316.0, 634.0, 270.0);
 const POINT_HIT: f32 = 14.0;
 
 const MODE_INFO: [(Mode, Text); 3] = [
@@ -23,11 +22,12 @@ const MODE_INFO: [(Mode, Text); 3] = [
 ];
 
 fn mode_rect(i: usize) -> Rect {
+    let w = (MODES.w - 28.0 - 20.0) / 3.0;
     Rect::new(
-        MODES.x + 16.0 + i as f32 * 240.0,
+        MODES.x + 14.0 + i as f32 * (w + 10.0),
         MODES.y + 36.0,
-        228.0,
-        72.0,
+        w,
+        58.0,
     )
 }
 
@@ -47,7 +47,7 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
         (FanControl::Manual, Text::Manual.get()),
     ];
     for (i, (fan, label)) in fans.into_iter().enumerate() {
-        let rect = Rect::new(FANS.x + 16.0 + i as f32 * 128.0, FANS.y + 36.0, 120.0, 34.0);
+        let rect = Rect::new(FANS.x + 14.0 + i as f32 * 124.0, FANS.y + 36.0, 116.0, 34.0);
         list.push(button(
             rect,
             Command::Fan(fan),
@@ -55,7 +55,7 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
             app.config.fan == fan,
         ));
     }
-    let rect = Rect::new(FANS.x + FANS.w - 176.0, FANS.y + 36.0, 160.0, 34.0);
+    let rect = Rect::new(FANS.x + FANS.w - 180.0, FANS.y + 36.0, 166.0, 34.0);
     list.push(button(
         rect,
         Command::Screen(Screen::Hardware),
@@ -89,15 +89,28 @@ pub fn level_at(app: &App, y: f32) -> u8 {
 }
 
 fn paint_curve(canvas: &Canvas, app: &App, colors: (u32, u32)) {
+    let plot_box = Rect::new(
+        GRAPH.x - 24.0,
+        GRAPH.y - 26.0,
+        GRAPH.w + 48.0,
+        GRAPH.h + 56.0,
+    );
+    canvas.fill(plot_box, 6.0, SURFACE);
+    canvas.outline(plot_box, 6.0, BORDER, 1.0);
+
     let alpha = if app.config.fan == FanControl::Curve {
         255
     } else {
-        90
+        95
     };
+    for step in 1..4 {
+        let y = GRAPH.y + GRAPH.h * step as f32 / 4.0;
+        canvas.dashed_line((GRAPH.x, y), (GRAPH.x + GRAPH.w, y), BORDER, 1.0);
+    }
     for (i, temperature) in TEMPERATURES.iter().enumerate() {
         let (x, _) = point(app, i);
-        canvas.line((x, GRAPH.y), (x, GRAPH.y + GRAPH.h), FAINT, 1.0);
-        canvas.text(
+        canvas.line((x, GRAPH.y), (x, GRAPH.y + GRAPH.h), BORDER, 1.0);
+        canvas.mono(
             &format!("{temperature}°"),
             Rect::new(x - 24.0, GRAPH.y + GRAPH.h + 8.0, 48.0, 16.0),
             11.0,
@@ -106,19 +119,20 @@ fn paint_curve(canvas: &Canvas, app: &App, colors: (u32, u32)) {
         );
     }
     let points: Vec<(f32, f32)> = (0..TEMPERATURES.len()).map(|i| point(app, i)).collect();
-    canvas.polyline(&points, argb(colors.0, alpha), 2.5);
+    canvas.polyline(&points, argb(colors.0, alpha), 2.2);
     for (i, &(x, y)) in points.iter().enumerate() {
-        canvas.dot((x, y), 6.0, argb(colors.1, alpha));
+        canvas.dot((x, y), 5.5, argb(colors.0, alpha));
         let rpm = u32::from(app.config.curve.levels[i]) * 100;
-        canvas.text(
+        canvas.mono_bold(
             &rpm.to_string(),
-            Rect::new(x - 28.0, y - 25.0, 56.0, 16.0),
+            Rect::new(x - 28.0, y - 24.0, 56.0, 16.0),
             11.0,
             TEXT,
             Align::Center,
         );
     }
-    // Where the curve input sits right now.
+
+    // Current temperature indicator on the curve
     let r = &app.monitor.readings;
     let temp = [r.cpu.package.or(r.sensor), r.gpu.map(|g| g.temp)]
         .into_iter()
@@ -131,21 +145,32 @@ fn paint_curve(canvas: &Canvas, app: &App, colors: (u32, u32)) {
         canvas.line(
             (x, GRAPH.y),
             (x, GRAPH.y + GRAPH.h),
-            argb(colors.1, 140),
+            argb(colors.1, 180),
             1.5,
         );
-        let label = Rect::new(x - 30.0, GRAPH.y - 22.0, 60.0, 16.0);
-        canvas.bold(
+        let label = Rect::new(x - 32.0, GRAPH.y - 22.0, 64.0, 16.0);
+        canvas.mono_bold(
             &fill(Text::Now.get(), &[&temp.to_string()]),
             label,
             10.5,
-            argb(colors.1, 255),
+            argb(colors.0, 255),
             Align::Center,
         );
     }
 }
 
 fn paint_side(canvas: &Canvas, app: &App) {
+    let side = Rect::new(720.0, GRAPH.y - 26.0, 228.0, GRAPH.h + 56.0);
+    canvas.fill(side, 6.0, SURFACE);
+    canvas.outline(side, 6.0, BORDER, 1.0);
+    canvas.bold(
+        "TELEMETRY",
+        Rect::new(side.x + 14.0, side.y + 12.0, side.w - 28.0, 16.0),
+        10.0,
+        MUTED,
+        Align::Left,
+    );
+
     let r = &app.monitor.readings;
     let rpm = |fan: usize| {
         r.rpm
@@ -164,8 +189,17 @@ fn paint_side(canvas: &Canvas, app: &App) {
         ),
     ];
     for (i, (name, value)) in lines.iter().enumerate() {
-        let rect = Rect::new(790.0, GRAPH.y + i as f32 * 26.0, 150.0, 20.0);
+        let y = side.y + 42.0 + i as f32 * 36.0;
+        let rect = Rect::new(side.x + 14.0, y, side.w - 28.0, 20.0);
         row(canvas, rect, name, value);
+        if i + 1 < lines.len() {
+            canvas.line(
+                (side.x + 14.0, y + 27.0),
+                (side.x + side.w - 14.0, y + 27.0),
+                BORDER,
+                1.0,
+            );
+        }
     }
 }
 
@@ -173,10 +207,10 @@ pub fn paint(canvas: &Canvas, app: &App) {
     let colors = app.config.theme.colors();
     card(canvas, MODES, Text::ModeTitle.get(), colors.0);
     card(canvas, FANS, Text::FanTitle.get(), colors.0);
-    canvas.text(
+    canvas.bold(
         Text::CurveTitle.get(),
-        Rect::new(GRAPH.x - 54.0, GRAPH.y - 46.0, 240.0, 16.0),
-        11.0,
+        Rect::new(FANS.x + 14.0, GRAPH.y - 46.0, 260.0, 16.0),
+        10.0,
         MUTED,
         Align::Left,
     );

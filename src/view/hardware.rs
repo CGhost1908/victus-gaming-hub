@@ -1,60 +1,42 @@
-//! Hardware screen: a simple drawing of the inside of the laptop (seen from
-//! below, as with the bottom cover removed). Parts point to their live values
-//! and a click on a fan selects it for manual control.
-//!
-//! Part positions are taken from a photo of a Victus 16 board and are given
-//! in that photo's pixels; `at` maps them into the window.
+//! Hardware screen: 1:1 schematic of the HP Victus 16 internals (bottom cover
+//! removed) with clean leader lines to core live values and clickable fans.
 
 use victushub::config::FanControl;
 use victushub::text::{Text, fill};
 
-use super::{BACKGROUND, FAINT, MUTED, TEXT, Widget, bar, button, card, dash, gib, hidden};
+use super::{BORDER, CARD, MUTED, SURFACE, TEXT, Widget, bar, button, card, dash, gib, hidden};
 use crate::app::App;
-use crate::command::{Command, adapter_text, fan_text};
+use crate::command::{Command, fan_text};
 use crate::gdip::{Align, Canvas, Rect, argb};
 
-/// The laptop body in photo pixels, and where it goes in the window.
-const PHOTO: Rect = Rect::new(75.0, 60.0, 1770.0, 1215.0);
-const BODY: Rect = Rect::new(360.0, 40.0, 460.0, 315.75);
-const SCALE: f32 = BODY.w / PHOTO.w;
+const SCHEMATIC: Rect = Rect::new(18.0, 66.0, 944.0, 384.0);
+const PANEL: Rect = Rect::new(18.0, 462.0, 944.0, 168.0);
 
-const BOX_W: f32 = 128.0;
-const BOX_H: f32 = 60.0;
-const LEFT_X: f32 = 220.0;
-const RIGHT_X: f32 = 832.0;
-const BOX_Y: [f32; 4] = [40.0, 116.0, 192.0, 268.0];
+/// Laptop chassis inside the schematic card.
+const BODY: Rect = Rect::new(224.0, 82.0, 532.0, 352.0);
 
-const PANEL: Rect = Rect::new(220.0, 384.0, 740.0, 232.0);
+/// Fan centres in logical coordinates: 0 = CPU fan (right), 1 = GPU fan (left).
+const FANS: [(f32, f32); 2] = [(674.0, 190.0), (306.0, 190.0)];
+const FAN_R: f32 = 44.0;
 
-/// Fan centres in photo pixels: index 0 = CPU fan, 1 = GPU fan.
-const FANS: [(f32, f32); 2] = [(1560.0, 440.0), (335.0, 440.0)];
-const FAN_HOUSING: f32 = 175.0;
-const FAN_BLADES: f32 = 138.0;
+const BOX_W: f32 = 148.0;
+const BOX_H: f32 = 72.0;
+const LEFT_X: f32 = 34.0;
+const RIGHT_X: f32 = 798.0;
+const BOX_Y: [f32; 3] = [104.0, 210.0, 316.0];
 
-const COPPER: u32 = 0xC0_7A40;
-const PCB: u32 = 0x12_2A55;
-const RAM_GREEN: u32 = 0x2E_7D32;
-
-fn at(x: f32, y: f32) -> (f32, f32) {
-    (
-        BODY.x + (x - PHOTO.x) * SCALE,
-        BODY.y + (y - PHOTO.y) * SCALE,
-    )
-}
-
-fn area(x1: f32, y1: f32, x2: f32, y2: f32) -> Rect {
-    let (left, top) = at(x1, y1);
-    Rect::new(left, top, (x2 - x1) * SCALE, (y2 - y1) * SCALE)
-}
+const PCB_BLUE: u32 = 0xFF0D_2A60;
+const PCB_EDGE: u32 = 0xFF1A_458E;
+const COPPER_DARK: u32 = 0xFF8C_522E;
+const COPPER_LIGHT: u32 = 0xFFC5_7B49;
+const SSD_COPPER: u32 = 0xFF7D_5438;
+const SSD_EDGE: u32 = 0xFFA6_7452;
+const RAM_GREEN: u32 = 0xFF17_5438;
+const RAM_EDGE: u32 = 0xFF23_7B52;
 
 fn fan_rect(fan: usize) -> Rect {
     let (x, y) = FANS[fan];
-    area(
-        x - FAN_HOUSING,
-        y - FAN_HOUSING,
-        x + FAN_HOUSING,
-        y + FAN_HOUSING,
-    )
+    Rect::new(x - FAN_R, y - FAN_R, FAN_R * 2.0, FAN_R * 2.0)
 }
 
 fn label_box(left: bool, slot: usize) -> Rect {
@@ -66,7 +48,7 @@ fn label_box(left: bool, slot: usize) -> Rect {
     )
 }
 
-/// Label boxes for the fans: CPU on the right, GPU on the left.
+/// Fan callout boxes: CPU fan on right (0), GPU fan on left (1).
 fn fan_box(fan: usize) -> Rect {
     label_box(fan == 1, 0)
 }
@@ -83,7 +65,7 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
         (FanControl::Manual, Text::Manual.get()),
     ];
     for (i, (fan, label)) in controls.into_iter().enumerate() {
-        let rect = Rect::new(430.0 + i as f32 * 128.0, PANEL.y + 40.0, 120.0, 34.0);
+        let rect = Rect::new(474.0 + i as f32 * 118.0, PANEL.y + 18.0, 110.0, 32.0);
         list.push(button(
             rect,
             Command::Fan(fan),
@@ -92,350 +74,568 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
         ));
     }
     let fan = app.selected_fan;
-    let y = PANEL.y + 112.0;
+    let y = PANEL.y + 82.0;
     list.push(button(
-        Rect::new(430.0, y, 48.0, 44.0),
+        Rect::new(254.0, y + 10.0, 44.0, 44.0),
         Command::FanStep(fan, -1),
         "−",
         false,
     ));
     list.push(button(
-        Rect::new(678.0, y, 48.0, 44.0),
+        Rect::new(466.0, y + 10.0, 44.0, 44.0),
         Command::FanStep(fan, 1),
         "+",
         false,
     ));
 }
 
-fn paint_fan(canvas: &Canvas, app: &App, fan: usize, colors: (u32, u32)) {
-    let (x, y) = FANS[fan];
-    let center = at(x, y);
-    let housing = FAN_HOUSING * SCALE;
-    let blades = FAN_BLADES * SCALE;
-    let hub = blades * 0.32;
+fn paint_heatsink(canvas: &Canvas, rect: Rect) {
+    canvas.fill(rect, 2.0, 0xFF18_202C);
+    canvas.outline(rect, 2.0, 0xFF2D_3848, 1.0);
+    let fins = ((rect.w - 8.0) / 7.0) as i32;
+    for i in 0..=fins {
+        let x = rect.x + 4.0 + i as f32 * 7.0;
+        canvas.line(
+            (x, rect.y + 2.0),
+            (x, rect.y + rect.h - 2.0),
+            0xFF47_5569,
+            1.2,
+        );
+    }
+}
+
+fn paint_heatpipe(canvas: &Canvas, points: &[(f32, f32)], width: f32) {
+    canvas.curve(points, 0.45, COPPER_DARK, width);
+    canvas.curve(points, 0.45, COPPER_LIGHT, (width - 3.5).max(2.0));
+}
+
+fn paint_fan(canvas: &Canvas, app: &App, fan: usize, accent: u32) {
+    let (cx, cy) = FANS[fan];
+    let selected = app.selected_fan == fan;
     let spinning = app
         .monitor
         .readings
         .rpm
         .is_some_and(|(c, g)| [c, g][fan] > 0);
-    let selected = app.selected_fan == fan;
-    let ring = Rect::new(
-        center.0 - housing,
-        center.1 - housing,
-        housing * 2.0,
-        housing * 2.0,
-    );
-    canvas.fill(ring, housing, 0xFF14_161C);
-    canvas.outline(ring, housing, argb(0x3A3E4C, 255), 1.0);
-    if selected {
-        let glow = Rect::new(ring.x - 4.0, ring.y - 4.0, ring.w + 8.0, ring.h + 8.0);
-        canvas.outline(glow, glow.w / 2.0, argb(colors.0, 255), 2.0);
-    }
-    let blade_color = if spinning {
-        argb(colors.1, 200)
+
+    // Angled blower shroud housing (matches Victus 16 photo)
+    let shroud = if fan == 1 {
+        // GPU fan (left)
+        vec![
+            (cx - 50.0, cy + 44.0),
+            (cx - 52.0, cy - 58.0),
+            (cx + 38.0, cy - 58.0),
+            (cx + 50.0, cy - 10.0),
+            (cx + 46.0, cy + 44.0),
+        ]
     } else {
-        argb(0x5A5F70, 255)
+        // CPU fan (right)
+        vec![
+            (cx - 46.0, cy + 44.0),
+            (cx - 50.0, cy - 10.0),
+            (cx - 38.0, cy - 58.0),
+            (cx + 52.0, cy - 58.0),
+            (cx + 50.0, cy + 44.0),
+        ]
     };
-    let polar = |radius: f32, degrees: f32| {
-        let angle = degrees.to_radians();
-        (
-            center.0 + radius * angle.cos(),
-            center.1 + radius * angle.sin(),
-        )
+    canvas.polygon(&shroud, 0xFF14_1922);
+    canvas.polygon_outline(&shroud, 0xFF28_3242, 1.2);
+
+    // Circular impeller well
+    let well = Rect::new(cx - FAN_R, cy - FAN_R, FAN_R * 2.0, FAN_R * 2.0);
+    canvas.fill(
+        well,
+        FAN_R,
+        if selected { 0xFF0D_1826 } else { 0xFF0A_0E14 },
+    );
+
+    // Curved impeller blades
+    let blades = 11;
+    let blade_color = if selected {
+        argb(accent, 220)
+    } else if spinning {
+        0xFF52_6075
+    } else {
+        0xFF33_3D4D
     };
-    for blade in 0..11 {
-        let start = blade as f32 * 360.0 / 11.0;
-        let points = [
-            polar(hub, start),
-            polar((hub + blades) / 2.0, start + 14.0),
-            polar(blades, start + 34.0),
-        ];
-        canvas.polyline(&points, blade_color, 1.6);
+    for i in 0..blades {
+        let a = (i as f32) * std::f32::consts::TAU / blades as f32;
+        let b = a + 0.34;
+        let inner = (cx + a.cos() * 14.0, cy + a.sin() * 14.0);
+        let mid = (cx + (a + 0.16).cos() * 27.0, cy + (a + 0.16).sin() * 27.0);
+        let outer = (cx + b.cos() * (FAN_R - 5.0), cy + b.sin() * (FAN_R - 5.0));
+        canvas.curve(&[inner, mid, outer], 0.5, blade_color, 1.9);
     }
-    canvas.dot(center, hub, 0xFF1E_212A);
+
+    // Center hub + outer ring
+    canvas.dot((cx, cy), 14.0, 0xFF1A_2230);
+    canvas.outline(
+        Rect::new(cx - 14.0, cy - 14.0, 28.0, 28.0),
+        14.0,
+        if selected {
+            argb(accent, 255)
+        } else {
+            0xFF47_5569
+        },
+        1.4,
+    );
     canvas.dot(
-        center,
-        hub * 0.45,
-        argb(colors.0, if spinning { 255 } else { 90 }),
+        (cx, cy),
+        4.5,
+        if selected {
+            argb(accent, 255)
+        } else {
+            0xFF64_748B
+        },
+    );
+    canvas.outline(
+        well,
+        FAN_R,
+        if selected {
+            argb(accent, 255)
+        } else {
+            0xFF2E_394A
+        },
+        if selected { 2.2 } else { 1.4 },
     );
 }
 
-fn paint_fins(canvas: &Canvas, rect: Rect) {
-    canvas.fill(rect, 3.0, 0xFF1A_1C22);
-    let mut x = rect.x + 3.0;
-    while x < rect.x + rect.w - 2.0 {
-        canvas.line((x, rect.y + 3.0), (x, rect.y + rect.h - 3.0), FAINT, 1.0);
-        x += 3.5;
+fn paint_board(canvas: &Canvas, app: &App, colors: (u32, u32)) {
+    // Subtle CAD grid inside schematic card
+    let mut gx = SCHEMATIC.x + 24.0;
+    while gx < SCHEMATIC.x + SCHEMATIC.w {
+        canvas.line(
+            (gx, SCHEMATIC.y + 8.0),
+            (gx, SCHEMATIC.y + SCHEMATIC.h - 8.0),
+            0xFF14_1922,
+            1.0,
+        );
+        gx += 28.0;
     }
-}
+    let mut gy = SCHEMATIC.y + 28.0;
+    while gy < SCHEMATIC.y + SCHEMATIC.h {
+        canvas.line(
+            (SCHEMATIC.x + 8.0, gy),
+            (SCHEMATIC.x + SCHEMATIC.w - 8.0, gy),
+            0xFF14_1922,
+            1.0,
+        );
+        gy += 28.0;
+    }
 
-fn paint_board(canvas: &Canvas, colors: (u32, u32), battery_label: &str) {
-    canvas.fill(BODY, 14.0, 0xFF0B_0D12);
-    canvas.outline(BODY, 14.0, argb(colors.0, 120), 1.5);
-    canvas.fill(area(560.0, 250.0, 1800.0, 880.0), 8.0, argb(PCB, 150));
-    paint_fins(canvas, area(190.0, 95.0, 560.0, 250.0));
-    paint_fins(canvas, area(1330.0, 95.0, 1740.0, 250.0));
-    // Heat pipes from the dies out to both fin stacks.
-    let pipes: [&[(f32, f32)]; 3] = [
+    // Laptop chassis
+    canvas.fill(BODY, 14.0, 0xFF0C_1017);
+    canvas.outline(BODY, 14.0, 0xFF2A_3444, 1.5);
+    let inner = Rect::new(BODY.x + 10.0, BODY.y + 10.0, BODY.w - 20.0, BODY.h - 20.0);
+    canvas.fill(inner, 8.0, 0xFF0F_141C);
+    canvas.outline(inner, 8.0, 0xFF1A_222E, 1.0);
+
+    // Blue Victus 16 Motherboard PCB
+    let pcb = Rect::new(240.0, 108.0, 500.0, 198.0);
+    canvas.fill(pcb, 6.0, PCB_BLUE);
+    canvas.outline(pcb, 6.0, PCB_EDGE, 1.2);
+
+    // Top Heatsink Fin Arrays
+    paint_heatsink(canvas, Rect::new(244.0, 92.0, 144.0, 22.0));
+    paint_heatsink(canvas, Rect::new(592.0, 92.0, 144.0, 22.0));
+
+    // Fans (behind heatpipes where pipes sweep over)
+    paint_fan(canvas, app, 1, colors.0);
+    paint_fan(canvas, app, 0, colors.0);
+
+    // 1:1 Victus 16 Heatpipes (double U/S-sweep + upper bridge + GPU side pipe)
+    // Upper bridge pipe (left heatsink -> top of CPU -> right heatsink)
+    paint_heatpipe(
+        canvas,
         &[
-            (520.0, 190.0),
-            (800.0, 250.0),
-            (1100.0, 250.0),
-            (1380.0, 190.0),
+            (370.0, 102.0),
+            (430.0, 118.0),
+            (496.0, 122.0),
+            (560.0, 116.0),
+            (620.0, 102.0),
         ],
-        &[(470.0, 240.0), (700.0, 380.0), (900.0, 470.0)],
-        &[(1480.0, 240.0), (1300.0, 330.0), (1150.0, 380.0)],
-    ];
-    for pipe in pipes {
-        let points: Vec<(f32, f32)> = pipe.iter().map(|&(x, y)| at(x, y)).collect();
-        canvas.polyline(&points, argb(COPPER, 150), 7.0);
-        canvas.polyline(&points, argb(0xE0A070, 120), 1.5);
-    }
-    // Shrouds over the GPU (left) and CPU (right) with the dies marked.
-    canvas.fill(area(560.0, 330.0, 945.0, 720.0), 6.0, 0xFF1A_1C22);
-    canvas.fill(area(945.0, 300.0, 1275.0, 470.0), 6.0, 0xFF1A_1C22);
-    canvas.fill(area(690.0, 480.0, 830.0, 600.0), 3.0, argb(colors.1, 150));
-    canvas.fill(area(1050.0, 345.0, 1170.0, 435.0), 3.0, argb(colors.0, 150));
-    canvas.bold(
-        "GPU",
-        area(690.0, 480.0, 830.0, 600.0),
-        9.0,
-        TEXT,
-        Align::Center,
+        6.5,
     );
-    canvas.bold(
-        "CPU",
-        area(1050.0, 345.0, 1170.0, 435.0),
-        9.0,
-        TEXT,
-        Align::Center,
+    // Main upper parallel pipe (sweeps down around GPU/CPU to right heatsink)
+    paint_heatpipe(
+        canvas,
+        &[
+            (348.0, 106.0),
+            (380.0, 160.0),
+            (465.0, 178.0),
+            (575.0, 170.0),
+            (642.0, 110.0),
+        ],
+        8.5,
     );
-    for (top, bottom) in [(515.0, 680.0), (690.0, 860.0)] {
-        canvas.fill(area(975.0, top, 1330.0, bottom), 2.0, argb(RAM_GREEN, 230));
+    // Main lower parallel pipe
+    paint_heatpipe(
+        canvas,
+        &[
+            (334.0, 110.0),
+            (370.0, 174.0),
+            (465.0, 192.0),
+            (585.0, 182.0),
+            (656.0, 114.0),
+        ],
+        8.5,
+    );
+    // Short GPU side pipe
+    paint_heatpipe(
+        canvas,
+        &[(320.0, 110.0), (344.0, 168.0), (382.0, 206.0)],
+        6.0,
+    );
+
+    // CPU Coldplate (top-center, TPN-Q263/Q264)
+    let cpu_plate = Rect::new(446.0, 106.0, 102.0, 44.0);
+    canvas.fill(cpu_plate, 4.0, 0xFF16_1B24);
+    canvas.outline(cpu_plate, 4.0, 0xFF33_4155, 1.2);
+    let cpu_die = Rect::new(480.0, 116.0, 34.0, 22.0);
+    canvas.fill(cpu_die, 3.0, 0xFF0E_3A5F);
+    canvas.outline(cpu_die, 3.0, argb(colors.0, 220), 1.0);
+    canvas.bold("CPU", cpu_die, 9.0, TEXT, Align::Center);
+
+    // GPU Coldplate (left-center, Victus stamped block)
+    let gpu_plate = Rect::new(362.0, 182.0, 92.0, 66.0);
+    canvas.fill(gpu_plate, 5.0, 0xFF16_1B24);
+    canvas.outline(gpu_plate, 5.0, 0xFF33_4155, 1.2);
+    let gpu_die = Rect::new(388.0, 198.0, 40.0, 32.0);
+    canvas.fill(gpu_die, 3.0, 0xFF1D_4ED8);
+    canvas.outline(gpu_die, 3.0, 0xFF60_A5FA, 1.0);
+    canvas.bold("GPU", gpu_die, 9.5, TEXT, Align::Center);
+
+    // Dual Green SODIMM RAM Modules (right-center)
+    for idx in 0..2 {
+        let ry = 196.0 + idx as f32 * 38.0;
+        let ram = Rect::new(496.0, ry, 114.0, 30.0);
+        canvas.fill(ram, 3.0, RAM_GREEN);
+        canvas.outline(ram, 3.0, RAM_EDGE, 1.0);
+        for chip in 0..4 {
+            let cx = ram.x + 10.0 + chip as f32 * 24.0;
+            canvas.fill(Rect::new(cx, ram.y + 5.0, 16.0, 20.0), 1.5, 0xFF0D_1C14);
+        }
+        if idx == 0 {
+            canvas.fill(
+                Rect::new(ram.x + 28.0, ram.y + 9.0, 56.0, 12.0),
+                1.5,
+                0xFFD8_E0E8,
+            );
+        }
     }
-    for rect in [
-        area(140.0, 740.0, 555.0, 850.0),
-        area(1355.0, 725.0, 1780.0, 840.0),
-    ] {
-        canvas.fill(rect, 2.0, argb(COPPER, 200));
-        canvas.text("SSD", rect, 9.0, BACKGROUND, Align::Center);
+
+    // Dual Copper-Shielded M.2 SSDs (above battery)
+    let ssd1 = Rect::new(244.0, 274.0, 118.0, 28.0);
+    canvas.fill(ssd1, 3.0, SSD_COPPER);
+    canvas.outline(ssd1, 3.0, SSD_EDGE, 1.0);
+    canvas.bold("NVMe C:", ssd1, 9.0, 0xFFF5_E6D8, Align::Center);
+
+    let ssd2 = Rect::new(618.0, 274.0, 118.0, 28.0);
+    canvas.fill(ssd2, 3.0, 0xFF5A_3F2B);
+    canvas.outline(ssd2, 3.0, 0xFF7D_5B42, 1.0);
+    canvas.bold("NVMe 2", ssd2, 9.0, 0xFFB8_A290, Align::Center);
+
+    // Full-width Battery (WK04XL)
+    let battery = Rect::new(244.0, 318.0, 492.0, 98.0);
+    canvas.fill(battery, 6.0, 0xFF14_1922);
+    canvas.outline(battery, 6.0, 0xFF2A_3444, 1.2);
+    for i in 1..4 {
+        let bx = battery.x + battery.w * i as f32 / 4.0;
+        canvas.line(
+            (bx, battery.y + 8.0),
+            (bx, battery.y + battery.h - 8.0),
+            0xFF1E_2634,
+            1.0,
+        );
     }
-    let battery = area(180.0, 890.0, 1745.0, 1195.0);
-    canvas.fill(battery, 6.0, 0xFF16_181E);
-    canvas.outline(battery, 6.0, argb(0x3A3E4C, 255), 1.0);
-    canvas.text(battery_label, battery, 12.0, MUTED, Align::Center);
-    canvas.fill(area(1780.0, 540.0, 1845.0, 620.0), 2.0, argb(0x8B90A0, 255));
+    canvas.bold("BATTERY · WK04XL", battery, 10.5, MUTED, Align::Center);
 }
 
-/// One value box with a leader line to its part.
-struct Callout {
+struct Callout<'a> {
     rect: Rect,
-    anchor: (f32, f32),
-    title: &'static str,
-    value: String,
-    detail: String,
+    title: &'a str,
+    value: &'a str,
+    sub: &'a str,
+    points: &'a [(f32, f32)],
     selected: bool,
 }
 
-fn paint_callout(canvas: &Canvas, callout: &Callout, colors: (u32, u32)) {
-    let r = callout.rect;
-    let left = r.x < BODY.x;
-    let start = (if left { r.x + r.w } else { r.x }, r.y + r.h / 2.0);
-    canvas.line(start, callout.anchor, argb(BACKGROUND, 200), 4.0);
-    canvas.line(start, callout.anchor, argb(colors.0, 200), 1.3);
-    canvas.dot(callout.anchor, 4.0, argb(colors.0, 255));
-    canvas.dot(callout.anchor, 1.8, BACKGROUND);
-    canvas.fill(r, 8.0, 0xFF0F_1117);
-    let border = if callout.selected {
-        argb(colors.0, 255)
+fn paint_callout(canvas: &Canvas, c: &Callout, accent: u32) {
+    let rect = c.rect;
+    let line_color = if c.selected {
+        argb(accent, 240)
     } else {
-        argb(colors.0, 60)
+        argb(accent, 140)
     };
-    canvas.outline(r, 8.0, border, if callout.selected { 1.8 } else { 1.0 });
-    let line = |y: f32, h: f32| Rect::new(r.x + 10.0, r.y + y, r.w - 20.0, h);
-    canvas.bold(callout.title, line(4.0, 16.0), 9.5, MUTED, Align::Left);
-    canvas.bold(&callout.value, line(19.0, 22.0), 15.0, TEXT, Align::Left);
-    canvas.text(&callout.detail, line(40.0, 16.0), 10.5, MUTED, Align::Left);
-}
-
-fn callouts(app: &App) -> Vec<Callout> {
-    let r = &app.monitor.readings;
-    let rpm = |fan: usize| r.rpm.map(|(c, g)| [c, g][fan]);
-    let fan_callout = |fan: usize, title: Text| {
-        let (x, y) = FANS[fan];
-        let edge = if fan == 1 {
-            x - FAN_HOUSING
-        } else {
-            x + FAN_HOUSING
-        };
-        Callout {
-            rect: fan_box(fan),
-            anchor: at(edge, y),
-            title: title.get(),
-            value: rpm(fan).map_or_else(dash, |v| format!("{v} RPM")),
-            detail: rpm(fan).map_or_else(dash, |v| {
-                let max = u32::from(app.fan_max) * 100;
-                fill(Text::OfMax.get(), &[&(v * 100 / max.max(1)).to_string()])
-            }),
-            selected: app.selected_fan == fan,
-        }
-    };
-    let gpu = r.gpu;
-    let (used, total) = r.memory;
-    vec![
-        fan_callout(1, Text::GpuFan),
-        Callout {
-            rect: label_box(true, 1),
-            anchor: at(690.0, 540.0),
-            title: Text::GraphicsCard.get(),
-            value: gpu.map_or_else(dash, |g| format!("{}°C", g.temp)),
-            detail: gpu.map_or_else(dash, |g| match g.watts {
-                Some(w) => format!("{}% · {w:.0} W", g.load),
-                None => fill(Text::LoadShort.get(), &[&g.load.to_string()]),
-            }),
-            selected: false,
-        },
-        Callout {
-            rect: label_box(true, 2),
-            anchor: at(250.0, 795.0),
-            title: "SSD (C:)",
-            value: r.disk.map_or_else(dash, |(free, _)| {
-                fill(Text::FreeGb.get(), &[&format!("{:.0}", gib(free))])
-            }),
-            detail: r.disk.map_or_else(dash, |(_, t)| {
-                fill(Text::TotalGb.get(), &[&format!("{:.0}", gib(t))])
-            }),
-            selected: false,
-        },
-        Callout {
-            rect: label_box(true, 3),
-            anchor: at(400.0, 1040.0),
-            title: Text::BatteryTitle.get(),
-            value: r.power.percent.map_or_else(dash, |p| format!("{p}%")),
-            detail: r.battery.rate.map_or_else(
-                || {
-                    let state = if r.power.on_ac {
-                        Text::PluggedShort
-                    } else {
-                        Text::BatteryShort
-                    };
-                    state.get().into()
-                },
-                |mw| format!("{:+.1} W", mw as f64 / 1000.0),
-            ),
-            selected: false,
-        },
-        fan_callout(0, Text::CpuFan),
-        Callout {
-            rect: label_box(false, 1),
-            anchor: at(1170.0, 390.0),
-            title: Text::Processor.get(),
-            value: r
-                .cpu
-                .package
-                .or(r.sensor)
-                .map_or_else(dash, |t| format!("{t}°C")),
-            detail: match r.cpu.watts {
-                Some(w) => format!("{}% · {w:.0} W", r.cpu_load),
-                None => fill(Text::LoadShort.get(), &[&r.cpu_load.to_string()]),
-            },
-            selected: false,
-        },
-        Callout {
-            rect: label_box(false, 2),
-            anchor: at(1300.0, 690.0),
-            title: Text::Memory.get(),
-            value: format!("{:.1} GB", gib(used)),
-            detail: format!("/ {:.1} GB", gib(total)),
-            selected: false,
-        },
-        Callout {
-            rect: label_box(false, 3),
-            anchor: at(1812.0, 580.0),
-            title: Text::Adapter.get(),
-            value: if r.power.on_ac {
-                Text::Connected.get().into()
-            } else {
-                Text::Missing.get().into()
-            },
-            detail: r
-                .adapter
-                .map_or_else(dash, |s| adapter_text(s).get().into()),
-            selected: false,
-        },
-    ]
-}
-
-fn paint_gauge(canvas: &Canvas, app: &App, colors: (u32, u32)) {
-    let fan = app.selected_fan;
-    let rpm = app.monitor.readings.rpm.map(|(c, g)| [c, g][fan]);
-    let max = (u32::from(app.fan_max) * 100).max(1);
-    let center = (PANEL.x + 98.0, PANEL.y + 140.0);
-    let fraction = rpm.map_or(0.0, |v| (v as f32 / max as f32).min(1.0));
-    canvas.arc(center, 62.0, (135.0, 270.0), FAINT, 10.0);
-    if fraction > 0.0 {
-        canvas.arc(
-            center,
-            62.0,
-            (135.0, 270.0 * fraction),
-            argb(colors.1, 255),
-            10.0,
-        );
+    canvas.polyline(c.points, line_color, 1.3);
+    if let Some(&target) = c.points.last() {
+        canvas.dot(target, 3.2, argb(accent, 255));
     }
-    let value = rpm.map_or_else(dash, |v| v.to_string());
-    let text = Rect::new(center.0 - 60.0, center.1 - 22.0, 120.0, 34.0);
-    canvas.bold(&value, text, 24.0, TEXT, Align::Center);
-    let unit = Rect::new(center.0 - 60.0, center.1 + 12.0, 120.0, 16.0);
-    canvas.text("RPM", unit, 11.0, MUTED, Align::Center);
-    let limit = fill(Text::Limit.get(), &[&max.to_string()]);
-    canvas.text(
-        &limit,
-        Rect::new(center.0 - 60.0, center.1 + 56.0, 120.0, 16.0),
+
+    if c.selected {
+        canvas.fill(rect, 6.0, argb(accent, 30));
+        canvas.outline(rect, 6.0, argb(accent, 255), 1.5);
+    } else {
+        canvas.fill(rect, 6.0, SURFACE);
+        canvas.outline(rect, 6.0, BORDER, 1.0);
+    }
+
+    let title_color = if c.selected { argb(accent, 255) } else { MUTED };
+    canvas.bold(
+        c.title,
+        Rect::new(rect.x + 12.0, rect.y + 8.0, rect.w - 24.0, 14.0),
+        9.5,
+        title_color,
+        Align::Left,
+    );
+    canvas.mono_bold(
+        c.value,
+        Rect::new(rect.x + 12.0, rect.y + 24.0, rect.w - 24.0, 24.0),
+        16.0,
+        TEXT,
+        Align::Left,
+    );
+    canvas.mono(
+        c.sub,
+        Rect::new(rect.x + 12.0, rect.y + 49.0, rect.w - 24.0, 15.0),
         10.5,
-        MUTED,
-        Align::Center,
+        if c.selected { 0xFFBA_E6FD } else { MUTED },
+        Align::Left,
+    );
+}
+
+fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
+    let r = &app.monitor.readings;
+    let rpm_of = |i: usize| r.rpm.map(|(c, g)| [c, g][i]);
+    let pct_of = |rpm: Option<u32>| {
+        rpm.map_or_else(dash, |rpm| {
+            let max = u32::from(app.fan_max.max(1)) * 100;
+            fill(Text::OfMax.get(), &[&(rpm * 100 / max).to_string()])
+        })
+    };
+
+    // Left 0: GPU Fan (index 1)
+    let gpu_rpm = rpm_of(1);
+    let r_l0 = label_box(true, 0);
+    paint_callout(
+        canvas,
+        &Callout {
+            rect: r_l0,
+            title: "GPU FAN",
+            value: &gpu_rpm.map_or_else(dash, |v| format!("{v} RPM")),
+            sub: &pct_of(gpu_rpm),
+            points: &[
+                (r_l0.x + r_l0.w, r_l0.y + r_l0.h / 2.0),
+                (204.0, r_l0.y + r_l0.h / 2.0),
+                (FANS[1].0 - 28.0, FANS[1].1 - 24.0),
+            ],
+            selected: app.selected_fan == 1,
+        },
+        accent,
+    );
+
+    // Left 1: Graphics
+    let gpu_temp = r.gpu.map_or_else(dash, |g| format!("{}°C", g.temp));
+    let gpu_sub = r.gpu.map_or_else(dash, |g| {
+        let w = g.watts.map_or_else(dash, |w| format!("{w} W"));
+        format!("{}% · {w}", g.load)
+    });
+    let r_l1 = label_box(true, 1);
+    paint_callout(
+        canvas,
+        &Callout {
+            rect: r_l1,
+            title: Text::GraphicsCard.get(),
+            value: &gpu_temp,
+            sub: &gpu_sub,
+            points: &[
+                (r_l1.x + r_l1.w, r_l1.y + r_l1.h / 2.0),
+                (208.0, r_l1.y + r_l1.h / 2.0),
+                (388.0, 214.0),
+            ],
+            selected: false,
+        },
+        accent,
+    );
+
+    // Left 2: Battery
+    let bat = r.power.percent.map_or_else(dash, |p| format!("{p}%"));
+    let bat_sub = r.battery.rate.map_or_else(
+        || {
+            if r.power.on_ac {
+                Text::PluggedShort
+            } else {
+                Text::BatteryShort
+            }
+            .get()
+            .into()
+        },
+        |mw| format!("{:+.1} W", mw as f64 / 1000.0),
+    );
+    let r_l2 = label_box(true, 2);
+    paint_callout(
+        canvas,
+        &Callout {
+            rect: r_l2,
+            title: Text::BatteryTitle.get(),
+            value: &bat,
+            sub: &bat_sub,
+            points: &[
+                (r_l2.x + r_l2.w, r_l2.y + r_l2.h / 2.0),
+                (214.0, r_l2.y + r_l2.h / 2.0),
+                (252.0, 352.0),
+            ],
+            selected: false,
+        },
+        accent,
+    );
+
+    // Right 0: CPU Fan (index 0)
+    let cpu_rpm = rpm_of(0);
+    let r_r0 = label_box(false, 0);
+    paint_callout(
+        canvas,
+        &Callout {
+            rect: r_r0,
+            title: "CPU FAN",
+            value: &cpu_rpm.map_or_else(dash, |v| format!("{v} RPM")),
+            sub: &pct_of(cpu_rpm),
+            points: &[
+                (r_r0.x, r_r0.y + r_r0.h / 2.0),
+                (776.0, r_r0.y + r_r0.h / 2.0),
+                (FANS[0].0 + 28.0, FANS[0].1 - 24.0),
+            ],
+            selected: app.selected_fan == 0,
+        },
+        accent,
+    );
+
+    // Right 1: Processor (routed around the CPU fan shroud)
+    let cpu_temp = r
+        .cpu
+        .package
+        .or(r.sensor)
+        .map_or_else(dash, |t| format!("{t}°C"));
+    let cpu_sub = format!(
+        "{}% · {}",
+        r.cpu_load,
+        r.cpu.watts.map_or_else(dash, |w| format!("{w:.0} W"))
+    );
+    let r_r1 = label_box(false, 1);
+    paint_callout(
+        canvas,
+        &Callout {
+            rect: r_r1,
+            title: Text::Processor.get(),
+            value: &cpu_temp,
+            sub: &cpu_sub,
+            points: &[
+                (r_r1.x, r_r1.y + r_r1.h / 2.0),
+                (762.0, r_r1.y + r_r1.h / 2.0),
+                (762.0, 124.0),
+                (548.0, 124.0),
+            ],
+            selected: false,
+        },
+        accent,
+    );
+
+    // Right 2: Memory
+    let (used, total) = r.memory;
+    let r_r2 = label_box(false, 2);
+    paint_callout(
+        canvas,
+        &Callout {
+            rect: r_r2,
+            title: Text::Memory.get(),
+            value: &format!("{:.1} GB", gib(used)),
+            sub: &format!("/ {:.1} GB", gib(total)),
+            points: &[
+                (r_r2.x, r_r2.y + r_r2.h / 2.0),
+                (766.0, r_r2.y + r_r2.h / 2.0),
+                (610.0, 249.0),
+            ],
+            selected: false,
+        },
+        accent,
     );
 }
 
 fn paint_panel(canvas: &Canvas, app: &App, colors: (u32, u32)) {
     let fan = app.selected_fan;
-    card(canvas, PANEL, fan_text(fan).get(), colors.0);
-    paint_gauge(canvas, app, colors);
-    let level = u32::from(app.config.manual[fan]) * 100;
-    let manual = app.config.fan == FanControl::Manual;
-    let target = Rect::new(486.0, PANEL.y + 112.0, 184.0, 26.0);
-    canvas.bold(
-        &format!("{level} RPM"),
-        target,
-        20.0,
-        if manual { TEXT } else { MUTED },
+    let fan_name = fan_text(fan).get();
+    card(canvas, PANEL, &fan_name.to_uppercase(), colors.0);
+
+    // Gauge
+    let max_rpm = u32::from(app.fan_max.max(1)) * 100;
+    let rpm = app.monitor.readings.rpm.map(|(c, g)| [c, g][fan]);
+    let fraction = rpm
+        .map_or(0.0, |v| v as f32 / max_rpm as f32)
+        .clamp(0.0, 1.0);
+    let center = (PANEL.x + 114.0, PANEL.y + 92.0);
+    canvas.arc(center, 52.0, (135.0, 270.0), BORDER, 8.0);
+    if fraction > 0.0 {
+        canvas.arc(
+            center,
+            52.0,
+            (135.0, 270.0 * fraction),
+            argb(colors.0, 255),
+            8.0,
+        );
+    }
+    canvas.mono_bold(
+        &rpm.map_or_else(dash, |v| v.to_string()),
+        Rect::new(center.0 - 46.0, center.1 - 20.0, 92.0, 26.0),
+        22.0,
+        TEXT,
         Align::Center,
     );
-    let caption = Rect::new(486.0, PANEL.y + 138.0, 184.0, 16.0);
-    canvas.text(
-        &fill(Text::ManualTarget.get(), &[fan_text(fan).get()]),
-        caption,
-        10.5,
+    canvas.bold(
+        "RPM",
+        Rect::new(center.0 - 40.0, center.1 + 8.0, 80.0, 14.0),
+        10.0,
         MUTED,
         Align::Center,
     );
-    let fraction = level as f32 / (f32::from(app.fan_max) * 100.0).max(1.0);
-    bar(
-        canvas,
-        Rect::new(744.0, PANEL.y + 128.0, 196.0, 8.0),
-        fraction,
-        colors.0,
+    canvas.mono(
+        &fill(Text::Limit.get(), &[&max_rpm.to_string()]),
+        Rect::new(center.0 - 46.0, center.1 + 48.0, 92.0, 14.0),
+        10.0,
+        MUTED,
+        Align::Center,
     );
+
+    // Manual target control strip
+    let strip = Rect::new(238.0, PANEL.y + 72.0, 704.0, 76.0);
+    canvas.fill(strip, 8.0, SURFACE);
+    canvas.outline(strip, 8.0, BORDER, 1.0);
+
+    let target = u32::from(app.config.manual[fan]) * 100;
+    let readout = Rect::new(310.0, strip.y + 14.0, 144.0, 48.0);
+    canvas.mono_bold(
+        &format!("{target} RPM"),
+        Rect::new(readout.x, readout.y, readout.w, 26.0),
+        19.0,
+        TEXT,
+        Align::Center,
+    );
+    canvas.text(
+        &fill(Text::ManualTarget.get(), &[fan_name]),
+        Rect::new(readout.x, readout.y + 28.0, readout.w, 16.0),
+        11.0,
+        MUTED,
+        Align::Center,
+    );
+
+    let level_bar = Rect::new(530.0, strip.y + 34.0, 390.0, 8.0);
+    bar(canvas, level_bar, target as f32 / max_rpm as f32, colors.0);
 }
 
 pub fn paint(canvas: &Canvas, app: &App) {
     let colors = app.config.theme.colors();
-    paint_board(canvas, colors, Text::BatteryTitle.get());
-    for fan in 0..2 {
-        paint_fan(canvas, app, fan, colors);
-    }
-    for callout in callouts(app) {
-        paint_callout(canvas, &callout, colors);
-    }
+    canvas.fill(SCHEMATIC, 8.0, CARD);
+    canvas.outline(SCHEMATIC, 8.0, BORDER, 1.0);
+    paint_board(canvas, app, colors);
+    paint_callouts(canvas, app, colors.0);
     paint_panel(canvas, app, colors);
 }
