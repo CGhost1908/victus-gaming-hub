@@ -181,6 +181,16 @@ impl Art {
     }
 }
 
+/// Green when cool, amber when warm, red when hot.
+pub fn temp_color(temp: Option<u32>) -> u32 {
+    match temp {
+        Some(t) if t >= 85 => 0xFFEF_4444,
+        Some(t) if t >= 70 => 0xFFFB_BF24,
+        Some(_) => 0xFF34_D399,
+        None => MUTED,
+    }
+}
+
 const RING_R: f32 = 36.0;
 
 /// Load as a ring with the temperature beneath, the way OMEN shows "My PC".
@@ -200,12 +210,7 @@ pub fn gauge(
     let text = load.map_or_else(dash, |load| format!("{load}%"));
     let inside = Rect::new(center.0 - RING_R, center.1 - 12.0, RING_R * 2.0, 24.0);
     canvas.bold(&text, inside, 17.0, TEXT, Align::Center);
-    let color = match temp {
-        Some(t) if t >= 85 => 0xFFEF_4444,
-        Some(t) if t >= 70 => 0xFFFB_BF24,
-        Some(_) => 0xFF34_D399,
-        None => MUTED,
-    };
+    let color = temp_color(temp);
     let temp = temp.map_or_else(dash, |t| format!("{t}°C"));
     let below = Rect::new(center.0 - 50.0, center.1 + RING_R + 8.0, 100.0, 22.0);
     canvas.bold(&temp, below, 16.0, color, Align::Center);

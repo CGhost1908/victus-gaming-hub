@@ -1,6 +1,6 @@
 //! The performance bar: one line of live numbers for the top corner.
 
-use super::{FAINT, MUTED, TEXT, dash, gib};
+use super::{FAINT, MUTED, TEXT, dash, gib, temp_color};
 use crate::gdip::{Align, Canvas, Rect};
 use crate::readings::Readings;
 
@@ -11,6 +11,7 @@ const BACKGROUND: u32 = 0xFF0C_0C0E;
 /// One size for labels and values, so that they share a baseline.
 const SIZE: f32 = 12.5;
 const LABEL_GAP: f32 = 3.0;
+const TEMP_GAP: f32 = 1.0;
 const EDGE: f32 = 6.0;
 /// Fixed widths, so that changing numbers never move the separators.
 const COLUMNS: [(&str, f32); 5] = [
@@ -21,27 +22,35 @@ const COLUMNS: [(&str, f32); 5] = [
     ("FAN", 88.0),
 ];
 
-fn values(readings: &Readings, fps: Option<u32>) -> [String; 5] {
-    let percent_and_temp = |load: Option<u32>, temp: Option<u32>| {
-        let load = load.map_or_else(dash, |l| format!("{l}%"));
-        let temp = temp.map_or_else(dash, |t| format!("{t}°"));
-        format!("{load}  {temp}")
+/// What one column shows; the temperature is coloured by how hot it is.
+struct Reading {
+    value: String,
+    temp: Option<Option<u32>>,
+}
+
+fn values(readings: &Readings, fps: Option<u32>) -> [Reading; 5] {
+    let plain = |value: String| Reading { value, temp: None };
+    let load_and_temp = |load: Option<u32>, temp: Option<u32>| Reading {
+        value: load.map_or_else(dash, |l| format!("{l}%")),
+        temp: Some(temp),
     };
     let gpu = readings.gpu;
     let cpu_temp = readings.cpu.package.or(readings.sensor);
     let (used, total) = readings.memory;
     [
-        fps.map_or_else(|| "N/A".into(), |f| f.to_string()),
-        percent_and_temp((total > 0).then_some(readings.cpu_load), cpu_temp),
-        percent_and_temp(gpu.map(|g| g.load), gpu.map(|g| g.temp)),
-        if total > 0 {
+        plain(fps.map_or_else(|| "N/A".into(), |f| f.to_string())),
+        load_and_temp((total > 0).then_some(readings.cpu_load), cpu_temp),
+        load_and_temp(gpu.map(|g| g.load), gpu.map(|g| g.temp)),
+        plain(if total > 0 {
             format!("{:.1} GB", gib(used))
         } else {
             dash()
-        },
-        readings
-            .rpm
-            .map_or_else(dash, |(cpu, gpu)| cpu.max(gpu).to_string()),
+        }),
+        plain(
+            readings
+                .rpm
+                .map_or_else(dash, |(cpu, gpu)| cpu.max(gpu).to_string()),
+        ),
     ]
 }
 
@@ -54,19 +63,37 @@ pub fn paint(canvas: &Canvas, readings: &Readings, fps: Option<u32>, accent: u32
     );
     let height = HEIGHT as f32;
     let mut x = EDGE;
-    for (i, ((label, width), value)) in COLUMNS.into_iter().zip(values(readings, fps)).enumerate() {
+    for (i, ((label, width), reading)) in COLUMNS.into_iter().zip(values(readings, fps)).enumerate()
+    {
         if i > 0 {
             canvas.line((x, 8.0), (x, height - 8.0), FAINT, 1.0);
         }
-        // Label and value as one group in the middle of their column.
+        let temp = reading.temp.map(|t| {
+            let text = t.map_or_else(dash, |t| format!("{t}°"));
+            (text, temp_color(t))
+        });
+        // Label, value and temperature as one group in the middle of the column.
         let label_width = canvas.text_width(label, SIZE, false);
-        let value_width = canvas.text_width(&value, SIZE, true);
-        let left = x + (width - label_width - LABEL_GAP - value_width) / 2.0;
+        let value_width = canvas.text_width(&reading.value, SIZE, true);
+        let temp_width = temp.as_ref().map_or(0.0, |(text, _)| {
+            TEMP_GAP + canvas.text_width(text, SIZE, true)
+        });
+        let group = label_width + LABEL_GAP + value_width + temp_width;
+        let left = x + (width - group) / 2.0;
         let name = Rect::new(left, 0.0, label_width + 8.0, height);
         canvas.text(label, name, SIZE, MUTED, Align::Left);
         let start = left + label_width + LABEL_GAP;
         let number = Rect::new(start, 0.0, value_width + 8.0, height);
-        canvas.bold(&value, number, SIZE, TEXT, Align::Left);
+        canvas.bold(&reading.value, number, SIZE, TEXT, Align::Left);
+        if let Some((text, color)) = temp {
+            let area = Rect::new(
+                start + value_width + TEMP_GAP,
+                0.0,
+                temp_width + 8.0,
+                height,
+            );
+            canvas.bold(&text, area, SIZE, color, Align::Left);
+        }
         x += width;
     }
 }
