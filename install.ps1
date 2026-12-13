@@ -27,6 +27,10 @@ Copy-Item (Join-Path $PSScriptRoot 'target\release\victushub.exe') $exe -Force
 
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
 $link.TargetPath = $exe
+# A separate file: Windows keeps showing the cached icon of an exe path.
+$logo = Join-Path $target 'logo.ico'
+Copy-Item (Join-Path $PSScriptRoot 'assets\app.ico') $logo -Force
+$link.IconLocation = "$logo,0"
 $link.Save()
 
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
