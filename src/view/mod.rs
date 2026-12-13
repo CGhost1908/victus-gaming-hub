@@ -2,6 +2,7 @@
 //! list drives drawing and clicks.
 
 mod hardware;
+pub mod hud;
 mod icons;
 mod light;
 pub mod overlay;

@@ -46,6 +46,10 @@ pub fn redraw() {
     }
 }
 
+pub fn is_open() -> bool {
+    !WINDOW.get().is_invalid()
+}
+
 pub fn close() {
     let window = WINDOW.get();
     if !window.is_invalid() {

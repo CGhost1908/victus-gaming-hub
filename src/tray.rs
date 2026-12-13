@@ -24,6 +24,7 @@ use victushub::text::{Text, fill};
 use crate::app::{App, Command};
 use crate::command::mode_text;
 use crate::hub;
+use crate::hud;
 use crate::omen_key::{self, WM_OMEN_KEY};
 use crate::overlay;
 
@@ -44,6 +45,7 @@ const MENU_MAX_FAN: usize = 4;
 const MENU_OPEN: usize = 5;
 const MENU_EXIT: usize = 6;
 const MENU_OVERLAY: usize = 7;
+const MENU_HUD: usize = 8;
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
@@ -140,6 +142,7 @@ pub fn execute(command: Command) -> Option<String> {
     hub::redraw();
     overlay::redraw();
     sync_overlay_hotkey();
+    sync_hud();
     Some(text)
 }
 
@@ -162,6 +165,16 @@ fn execute_with_notice(command: Command) {
         );
         let _ = InvalidateRect(Some(notice), None, true);
         SetTimer(Some(MAIN.get()), TIMER_HIDE_NOTICE, NOTICE_MS, None);
+    }
+}
+
+/// Shows or hides the performance bar to match the setting.
+fn sync_hud() {
+    let Some(on) = with_app(|app| app.config.is_on(Switch::Hud)) else {
+        return;
+    };
+    if let Err(error) = hud::sync(on) {
+        error_box(&error.to_string());
     }
 }
 
@@ -203,6 +216,13 @@ fn menu_command(choice: usize) {
             }));
         }
         MENU_OPEN => open_hub(),
+        MENU_HUD => {
+            let Some(on) = with_app(|app| app.config.is_on(Switch::Hud)) else {
+                return;
+            };
+            // The bar itself is the feedback; no notice over the game.
+            execute(Command::Switch(Switch::Hud, !on));
+        }
         MENU_OVERLAY => {
             if let Err(error) = overlay::toggle() {
                 error_box(&error.to_string());
@@ -260,6 +280,8 @@ fn show_menu(window: HWND) {
             let entry = item(Text::Overlay, "Alt+X");
             add(MF_STRING, MENU_OVERLAY, &entry);
         }
+        let hud_on = with_app(|app| app.config.is_on(Switch::Hud)) == Some(true);
+        add(check(hud_on), MENU_HUD, &item(Text::Hud, "Alt+C"));
         add(MF_SEPARATOR, 0, "");
         let modes = [
             (Mode::Eco, MENU_ECO, "Ctrl+Alt+F9"),
@@ -450,6 +472,13 @@ pub fn run(open_window: bool) -> Result<()> {
                 key.0 as u32,
             );
         }
+        let _ = RegisterHotKey(
+            Some(window),
+            MENU_HUD as i32,
+            MOD_ALT | MOD_NOREPEAT,
+            u32::from(VK_C.0),
+        );
+        sync_hud();
         sync_overlay_hotkey();
         SetTimer(Some(window), TIMER_UPKEEP, UPKEEP_MS, None);
         if open_window {

@@ -1,6 +1,7 @@
 pub mod color;
 pub mod config;
 pub mod curve;
+pub mod frames;
 pub mod history;
 pub mod layout;
 pub mod msr;

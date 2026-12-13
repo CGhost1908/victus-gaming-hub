@@ -154,6 +154,8 @@ texts! {
     Behaviour: "BEHAVIOUR";
     Autostart: "Start with Windows";
     OverlaySwitch: "In-game overlay (Alt + X)";
+    HudSwitch: "FPS and temperature bar (Alt + C)";
+    Hud: "Performance bar";
     Overlay: "Overlay";
     HybridNote: "Intel drives the screen, NVIDIA joins in games. Longer battery life.";
     DiscreteNote: "NVIDIA drives the screen directly. More FPS, less delay, more power.";

@@ -141,6 +141,12 @@ fn main() {
     let size = (view::overlay::WIDTH, view::overlay::HEIGHT);
     let app = sample(Theme::Fire, Screen::Panel);
     render(&app, &name, size, view::overlay::paint);
+    let name = format!("{folder}/Hud.png").replace('/', r"\");
+    let size = (view::hud::WIDTH, view::hud::HEIGHT);
+    render(&app, &name, size, |canvas, app, _| {
+        let accent = gdip::argb(app.config.theme.colors().0, 255);
+        view::hud::paint(canvas, &app.monitor.readings, Some(144), accent);
+    });
     println!("wrote {folder}");
     drop(session);
 }

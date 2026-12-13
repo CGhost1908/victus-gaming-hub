@@ -14,8 +14,9 @@ use crate::command::{Command, Screen, mode_text, switch_text};
 use crate::gdip::{Align, Canvas, Rect, argb};
 
 pub const WIDTH: i32 = 380;
-pub const HEIGHT: i32 = 664;
+pub const HEIGHT: i32 = 696;
 
+const QUICK_SWITCHES: [Switch; 2] = [Switch::Hud, Switch::WinKeyLock];
 const EDGE: f32 = 16.0;
 const INNER: f32 = WIDTH as f32 - 2.0 * EDGE;
 const CPU: Rect = Rect::new(EDGE, 60.0, 169.0, 146.0);
@@ -23,8 +24,8 @@ const GPU: Rect = Rect::new(EDGE + 179.0, 60.0, 169.0, 146.0);
 const STATS: Rect = Rect::new(EDGE, 216.0, INNER, 120.0);
 const MODES: Rect = Rect::new(EDGE, 346.0, INNER, 82.0);
 const FANS: Rect = Rect::new(EDGE, 438.0, INNER, 82.0);
-const QUICK: Rect = Rect::new(EDGE, 530.0, INNER, 72.0);
-const OPEN: Rect = Rect::new(EDGE, 614.0, INNER, 36.0);
+const QUICK: Rect = Rect::new(EDGE, 530.0, INNER, 104.0);
+const OPEN: Rect = Rect::new(EDGE, 646.0, INNER, 36.0);
 const CLOSE: Rect = Rect::new(WIDTH as f32 - 44.0, 16.0, 28.0, 28.0);
 
 /// Button `i` of `count` equal ones in the body of a card.
@@ -56,12 +57,15 @@ pub fn widgets(app: &App) -> Vec<Widget> {
         let active = app.config.fan == fan;
         button(cell(FANS, i, 3), Command::Fan(fan), label.get(), active).with_icon(Icon::fan(fan))
     }));
-    let on = app.config.is_on(Switch::WinKeyLock);
-    list.push(Widget {
-        rect: Rect::new(QUICK.x + QUICK.w - 60.0, QUICK.y + 36.0, 46.0, 24.0),
-        command: Command::Switch(Switch::WinKeyLock, !on),
-        style: Style::Switch { on },
-    });
+    for (i, switch) in QUICK_SWITCHES.into_iter().enumerate() {
+        let on = app.config.is_on(switch);
+        let y = QUICK.y + 36.0 + i as f32 * 32.0;
+        list.push(Widget {
+            rect: Rect::new(QUICK.x + QUICK.w - 60.0, y, 46.0, 24.0),
+            command: Command::Switch(switch, !on),
+            style: Style::Switch { on },
+        });
+    }
     let open = button(OPEN, Command::OpenApp, Text::OmenOpen.get(), false);
     list.push(open.with_icon(Icon::Screen(Screen::Panel)));
     list.push(Widget {
@@ -142,9 +146,11 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
     card(canvas, MODES, Text::ModeTitle.get(), accent);
     card(canvas, FANS, Text::FanTitle.get(), accent);
     card(canvas, QUICK, Text::Quick.get(), accent);
-    let label = Rect::new(QUICK.x + 14.0, QUICK.y + 36.0, 220.0, 24.0);
-    let name = switch_text(Switch::WinKeyLock).get();
-    canvas.text(name, label, 12.5, TEXT, Align::Left);
+    for (i, switch) in QUICK_SWITCHES.into_iter().enumerate() {
+        let y = QUICK.y + 36.0 + i as f32 * 32.0;
+        let label = Rect::new(QUICK.x + 14.0, y, 260.0, 24.0);
+        canvas.text(switch_text(switch).get(), label, 12.5, TEXT, Align::Left);
+    }
     for widget in widgets(app) {
         paint_widget(canvas, app, &widget);
     }

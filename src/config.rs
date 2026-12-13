@@ -53,15 +53,18 @@ pub enum Switch {
     BatteryLightOff,
     /// The Alt + X panel over games.
     Overlay,
+    /// The performance bar in the top corner.
+    Hud,
 }
 
 impl Switch {
-    pub const ALL: [Switch; 5] = [
+    pub const ALL: [Switch; 6] = [
         Switch::WinKeyLock,
         Switch::PowerSync,
         Switch::BatteryEco,
         Switch::BatteryLightOff,
         Switch::Overlay,
+        Switch::Hud,
     ];
 
     fn key(self) -> &'static str {
@@ -71,6 +74,7 @@ impl Switch {
             Switch::BatteryEco => "battery_eco",
             Switch::BatteryLightOff => "battery_light_off",
             Switch::Overlay => "overlay",
+            Switch::Hud => "hud",
         }
     }
 

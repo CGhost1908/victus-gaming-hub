@@ -10,8 +10,8 @@ use crate::gdip::{Align, Canvas, Rect, argb};
 
 const THEMES: Rect = Rect::new(18.0, 66.0, 944.0, 136.0);
 const OMEN: Rect = Rect::new(18.0, 212.0, 944.0, 104.0);
-const SWITCHES: Rect = Rect::new(18.0, 326.0, 944.0, 170.0);
-const KEYS: Rect = Rect::new(18.0, 506.0, 944.0, 124.0);
+const SWITCHES: Rect = Rect::new(18.0, 326.0, 944.0, 196.0);
+const KEYS: Rect = Rect::new(18.0, 532.0, 944.0, 98.0);
 
 fn theme_rect(i: usize) -> Rect {
     let w = (THEMES.w - 28.0 - 36.0) / 4.0;
@@ -28,12 +28,12 @@ fn switch_origin(i: usize) -> (f32, f32) {
     let column = (i % 2) as f32 * (SWITCHES.w / 2.0);
     (
         SWITCHES.x + 16.0 + column,
-        SWITCHES.y + 34.0 + (i / 2) as f32 * 44.0,
+        SWITCHES.y + 32.0 + (i / 2) as f32 * 39.0,
     )
 }
 
 fn switch_rect(x: f32, y: f32) -> Rect {
-    Rect::new(x + SWITCHES.w / 2.0 - 86.0, y + 9.0, 46.0, 24.0)
+    Rect::new(x + SWITCHES.w / 2.0 - 86.0, y + 8.0, 46.0, 24.0)
 }
 
 /// "Start with Windows" takes the cell after the saved switches.
@@ -107,7 +107,7 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
         .chain([Text::Autostart]);
     for (i, label) in labels.enumerate() {
         let (x, y) = switch_origin(i);
-        let title = Rect::new(x, y + 10.0, SWITCHES.w / 2.0 - 100.0, 22.0);
+        let title = Rect::new(x, y + 9.0, SWITCHES.w / 2.0 - 100.0, 22.0);
         canvas.bold(label.get(), title, 13.0, TEXT, Align::Left);
     }
 
@@ -118,10 +118,12 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
         (Text::Performance, "Ctrl + Alt + F11"),
         (Text::MaxFanToggle, "Ctrl + Alt + F12"),
         (Text::Overlay, "Alt + X"),
+        (Text::Hud, "Alt + C"),
     ];
     for (i, (name, key)) in keys.iter().enumerate() {
-        let x = KEYS.x + 16.0 + (i % 2) as f32 * 468.0;
-        let y = KEYS.y + 36.0 + (i / 2) as f32 * 27.0;
-        row(canvas, Rect::new(x, y, 444.0, 22.0), name.get(), key);
+        let width = (KEYS.w - 32.0 - 48.0) / 3.0;
+        let x = KEYS.x + 16.0 + (i % 3) as f32 * (width + 24.0);
+        let y = KEYS.y + 36.0 + (i / 3) as f32 * 27.0;
+        row(canvas, Rect::new(x, y, width, 22.0), name.get(), key);
     }
 }

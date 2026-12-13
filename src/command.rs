@@ -94,6 +94,7 @@ pub fn switch_text(switch: Switch) -> Text {
         Switch::BatteryEco => Text::BatteryEco,
         Switch::BatteryLightOff => Text::BatteryLight,
         Switch::Overlay => Text::OverlaySwitch,
+        Switch::Hud => Text::HudSwitch,
     }
 }
 
