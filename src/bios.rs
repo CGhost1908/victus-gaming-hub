@@ -338,9 +338,18 @@ impl Bios {
             .ok_or_else(|| fail("colour table too short".into()))
     }
 
+    /// The keyboard's colour table, to be passed to `write_color`.
+    pub fn color_table(&self) -> Result<Vec<u8>> {
+        self.send(CMD_KEYBOARD, TYPE_GET_COLORS, &[0], 128)
+    }
+
     pub fn set_keyboard_color(&self, rgb: [u8; 3]) -> Result<()> {
-        let table = self.send(CMD_KEYBOARD, TYPE_GET_COLORS, &[0], 128)?;
-        let updated = with_zone_colors(&table, [rgb; ZONES])
+        self.write_color(&self.color_table()?, rgb)
+    }
+
+    /// Writes one colour using an already read table: one BIOS call.
+    pub fn write_color(&self, table: &[u8], rgb: [u8; 3]) -> Result<()> {
+        let updated = with_zone_colors(table, [rgb; ZONES])
             .ok_or_else(|| fail("colour table too short".into()))?;
         self.send(CMD_KEYBOARD, TYPE_SET_COLORS, &updated, 0)
             .map(|_| ())

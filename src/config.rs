@@ -126,6 +126,8 @@ pub struct Config {
     /// Bit set of `Switch`es; read and change it with `is_on` and `with`.
     pub switches: u8,
     pub omen_key: OmenKey,
+    /// The keyboard light cycles through all colours.
+    pub rainbow: bool,
 }
 
 impl Default for Config {
@@ -138,6 +140,7 @@ impl Default for Config {
             manual: [30, 30],
             switches: Switch::PowerSync.bit() | Switch::Overlay.bit() | Switch::KeepInTray.bit(),
             omen_key: OmenKey::default(),
+            rainbow: false,
         }
     }
 }
@@ -240,6 +243,10 @@ impl Config {
                 omen_key: lookup(&OMEN_KEYS, value).unwrap_or(self.omen_key),
                 ..self
             },
+            "rainbow" => Config {
+                rainbow: value == "on",
+                ..self
+            },
             "curve" => Config {
                 curve: parse_curve(value).unwrap_or(self.curve),
                 ..self
@@ -274,6 +281,8 @@ impl Config {
         if let Some(name) = name_of(&OMEN_KEYS, self.omen_key) {
             text.push_str(&format!("omen_key={name}\n"));
         }
+        let rainbow = if self.rainbow { "on" } else { "off" };
+        text.push_str(&format!("rainbow={rainbow}\n"));
         for switch in Switch::ALL {
             let state = if self.is_on(switch) { "on" } else { "off" };
             text.push_str(&format!("{}={state}\n", switch.key()));
@@ -285,6 +294,16 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rainbow_is_saved_and_off_by_default() {
+        assert!(!Config::default().rainbow);
+        let on = Config {
+            rainbow: true,
+            ..Config::default()
+        };
+        assert_eq!(Config::parse(&on.to_text()), on);
+    }
 
     #[test]
     fn omen_key_choice_survives_a_round_trip() {

@@ -9,6 +9,8 @@ use victushub::curve::LEVEL_MIN;
 use victushub::protocol::{FAN_LEVEL_CEILING, Mode};
 use victushub::text::{Text, fill};
 
+use victushub::color::hue_to_rgb;
+
 use crate::autostart;
 use crate::bios::Bios;
 pub use crate::command::{Command, Screen};
@@ -42,10 +44,17 @@ pub struct App {
     pub selected_fan: usize,
     /// Whether the logon task exists.
     pub autostart: bool,
+    /// Where the rainbow effect is on the colour wheel, in degrees.
+    hue: f32,
+    /// Colour table reused by the rainbow effect.
+    color_table: Option<Vec<u8>>,
     /// Battery overrides are active (Eco mode, light off).
     on_battery: bool,
     ticks: u32,
 }
+
+/// Colour wheel degrees per rainbow step.
+const HUE_STEP: f32 = 5.0;
 
 fn config_path() -> PathBuf {
     let base = std::env::var_os("APPDATA").map_or_else(std::env::temp_dir, PathBuf::from);
@@ -84,6 +93,8 @@ impl App {
             screen: Screen::default(),
             selected_fan: 0,
             autostart: autostart::is_enabled(),
+            hue: 0.0,
+            color_table: None,
             on_battery: false,
             ticks: 0,
         };
@@ -190,16 +201,23 @@ impl App {
             Command::Backlight(on) => {
                 self.bios.set_backlight(on)?;
                 self.backlight = Some(on);
+                if !on {
+                    self.config.rainbow = false;
+                }
                 if on { Text::LightOn } else { Text::LightOff }.get().into()
             }
             Command::Color(rgb) => {
+                self.config.rainbow = false;
                 self.bios.set_keyboard_color(rgb)?;
-                if self.backlight == Some(false) {
-                    self.bios.set_backlight(true)?;
-                    self.backlight = Some(true);
-                }
+                self.light_up()?;
                 self.color = Some(rgb);
                 Text::ColorChanged.get().into()
+            }
+            Command::Rainbow => {
+                self.light_up()?;
+                self.color_table = Some(self.bios.color_table()?);
+                self.config.rainbow = true;
+                Text::Rainbow.get().into()
             }
             Command::SelectFan(fan) => {
                 self.selected_fan = fan.min(1);
@@ -253,6 +271,41 @@ impl App {
         self.reapply_fan()?;
         let rpm = (u32::from(manual[fan]) * 100).to_string();
         Ok(fill(Text::FanTarget.get(), &[fan_text(fan).get(), &rpm]))
+    }
+
+    /// Turns the keyboard light on if the user had it off.
+    fn light_up(&mut self) -> Result<()> {
+        if self.backlight == Some(false) {
+            self.bios.set_backlight(true)?;
+            self.backlight = Some(true);
+        }
+        Ok(())
+    }
+
+    /// Moves the rainbow effect one step; true when the colour changed.
+    pub fn rainbow_step(&mut self) -> bool {
+        let dark = self.on_battery && self.config.is_on(Switch::BatteryLightOff);
+        if !self.config.rainbow || self.backlight == Some(false) || dark {
+            return false;
+        }
+        if self.color_table.is_none() {
+            self.color_table = self.bios.color_table().ok();
+        }
+        let Some(table) = self.color_table.as_deref() else {
+            return false;
+        };
+        self.hue = (self.hue + HUE_STEP) % 360.0;
+        let rgb = hue_to_rgb(self.hue);
+        match self.bios.write_color(table, rgb) {
+            Ok(()) => {
+                self.color = Some(rgb);
+                true
+            }
+            Err(error) => {
+                self.message = self.error_text(&error);
+                false
+            }
+        }
     }
 
     fn set_switch(&mut self, switch: Switch, on: bool) -> Result<String> {

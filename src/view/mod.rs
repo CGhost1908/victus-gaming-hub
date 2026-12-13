@@ -61,6 +61,10 @@ pub enum Style {
     Switch {
         on: bool,
     },
+    /// The colour-cycle choice beside the swatches.
+    Rainbow {
+        selected: bool,
+    },
     /// The small cross that closes the overlay.
     Close,
     /// Clickable area drawn by the screen itself.
@@ -384,6 +388,20 @@ fn paint_widget(canvas: &Canvas, app: &App, widget: &Widget) {
                 r.x + r.h / 2.0
             };
             canvas.dot((x, r.y + r.h / 2.0), r.h / 2.0 - 3.0, TEXT);
+        }
+        Style::Rainbow { selected } => {
+            // A ring of six flat colours.
+            let center = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+            for i in 0..6 {
+                let start = i as f32 * 60.0 - 90.0;
+                let rgb = victushub::color::hue_to_rgb(i as f32 * 60.0);
+                let color = argb(victushub::color::to_u32(rgb), 255);
+                canvas.arc(center, r.w / 2.0 - 5.0, (start, 60.0), color, 9.0);
+            }
+            if selected {
+                let ring = Rect::new(r.x - 4.0, r.y - 4.0, r.w + 8.0, r.h + 8.0);
+                canvas.outline(ring, ring.w / 2.0, TEXT, 1.5);
+            }
         }
         Style::Close => {
             let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0);

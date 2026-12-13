@@ -156,6 +156,7 @@ texts! {
     OverlaySwitch: "In-game overlay (Alt + X)";
     HudSwitch: "FPS and temperature bar (Alt + C)";
     Hud: "Performance bar";
+    Rainbow: "Rainbow lighting";
     TraySwitch: "Keep running in tray when closed";
     Overlay: "Overlay";
     HybridNote: "Intel drives the screen, NVIDIA joins in games. Longer battery life.";

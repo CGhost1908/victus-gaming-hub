@@ -1,10 +1,11 @@
 //! Single-zone keyboard light: one colour for all keys.
 
+use victushub::config::Switch;
 use victushub::text::Text;
 
-use super::{BACKGROUND, BORDER, MUTED, SURFACE, Style, Widget, card, swatch};
+use super::{BACKGROUND, BORDER, MUTED, SURFACE, Style, TEXT, Widget, card, swatch};
 use crate::app::App;
-use crate::command::Command;
+use crate::command::{Command, switch_text};
 use crate::gdip::{Align, Canvas, Rect, argb};
 
 const BOARD: Rect = Rect::new(18.0, 66.0, 944.0, 344.0);
@@ -14,8 +15,8 @@ const UNITS: f32 = 19.5;
 const ROWS: usize = 6;
 const PER_ROW: usize = 12;
 
-/// By hue; the grid's first cell is "off", so these fill three rows of twelve.
-const SWATCHES: [[u8; 3]; PER_ROW * 3 - 1] = [
+/// By hue; after "off" and "rainbow" these fill three rows of twelve.
+const SWATCHES: [[u8; 3]; PER_ROW * 3 - 2] = [
     [255, 255, 255],
     [255, 225, 190],
     [255, 180, 120],
@@ -23,7 +24,6 @@ const SWATCHES: [[u8; 3]; PER_ROW * 3 - 1] = [
     [255, 200, 220],
     [255, 0, 0],
     [255, 40, 0],
-    [255, 70, 0],
     [255, 100, 0],
     [255, 130, 0],
     [255, 170, 0],
@@ -94,6 +94,9 @@ fn keys() -> Vec<Rect> {
     list
 }
 
+/// "Light off on battery" sits in the header of the colour card.
+const BATTERY_OFF: Rect = Rect::new(COLORS.x + COLORS.w - 60.0, COLORS.y + 7.0, 46.0, 22.0);
+
 const SIZE: f32 = 38.0;
 const STEP: (f32, f32) = (66.0, 54.0);
 
@@ -113,14 +116,26 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
         command: Command::Backlight(false),
         style: Style::LightOff { selected: off },
     });
+    let rainbow = app.config.rainbow && !off;
+    list.push(Widget {
+        rect: cell(1),
+        command: Command::Rainbow,
+        style: Style::Rainbow { selected: rainbow },
+    });
     for (i, rgb) in SWATCHES.into_iter().enumerate() {
         list.push(swatch(
-            cell(i + 1),
+            cell(i + 2),
             Command::Color(rgb),
             rgb,
-            !off && app.color == Some(rgb),
+            !off && !rainbow && app.color == Some(rgb),
         ));
     }
+    let on = app.config.is_on(Switch::BatteryLightOff);
+    list.push(Widget {
+        rect: BATTERY_OFF,
+        command: Command::Switch(Switch::BatteryLightOff, !on),
+        style: Style::Switch { on },
+    });
 }
 
 pub fn paint(canvas: &Canvas, app: &App) {
@@ -154,6 +169,9 @@ pub fn paint(canvas: &Canvas, app: &App) {
     }
 
     card(canvas, COLORS, Text::ColorTitle.get(), accent);
+    let label = Rect::new(BATTERY_OFF.x - 310.0, BATTERY_OFF.y, 300.0, BATTERY_OFF.h);
+    let name = switch_text(Switch::BatteryLightOff).get();
+    canvas.bold(name, label, 12.0, TEXT, Align::Right);
     if app.color.is_none() {
         let rect = Rect::new(KEYS.x, KEYS.y + KEYS.h / 2.0 - 14.0, KEYS.w, 28.0);
         canvas.fill(rect, 6.0, argb(BACKGROUND, 220));

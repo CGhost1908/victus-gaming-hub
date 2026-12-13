@@ -46,6 +46,8 @@ pub enum Command {
     Graphics(u8),
     Backlight(bool),
     Color([u8; 3]),
+    /// Cycle the keyboard light through all colours.
+    Rainbow,
     /// 0 = CPU fan, 1 = GPU fan.
     SelectFan(usize),
     FanStep(usize, i8),

@@ -22,6 +22,7 @@ use victushub::protocol::Mode;
 use victushub::text::{Text, fill};
 
 use crate::app::{App, Command};
+use crate::command::Screen;
 use crate::command::mode_text;
 use crate::hub;
 use crate::hud;
@@ -43,6 +44,8 @@ const MENU_BALANCED: usize = 2;
 const MENU_PERFORMANCE: usize = 3;
 const MENU_MAX_FAN: usize = 4;
 const MENU_OPEN: usize = 5;
+const TIMER_RAINBOW: usize = 3;
+const RAINBOW_MS: u32 = 150;
 const MENU_EXIT: usize = 6;
 const MENU_OVERLAY: usize = 7;
 const MENU_HUD: usize = 8;
@@ -143,6 +146,7 @@ pub fn execute(command: Command) -> Option<String> {
     overlay::redraw();
     sync_overlay_hotkey();
     sync_hud();
+    sync_rainbow();
     Some(text)
 }
 
@@ -165,6 +169,23 @@ fn execute_with_notice(command: Command) {
         );
         let _ = InvalidateRect(Some(notice), None, true);
         SetTimer(Some(MAIN.get()), TIMER_HIDE_NOTICE, NOTICE_MS, None);
+    }
+}
+
+/// Runs the rainbow timer only while the effect is chosen.
+fn sync_rainbow() {
+    let Some(on) = with_app(|app| app.config.rainbow) else {
+        return;
+    };
+    let window = Some(MAIN.get());
+    // SAFETY: the main window lives as long as the message loop.
+    unsafe {
+        if on {
+            SetTimer(window, TIMER_RAINBOW, RAINBOW_MS, None);
+        } else {
+            // Fails when there was no timer.
+            let _ = KillTimer(window, TIMER_RAINBOW);
+        }
     }
 }
 
@@ -327,6 +348,12 @@ unsafe extern "system" fn main_proc(
         WM_TIMER if wparam.0 == TIMER_UPKEEP => {
             with_app(App::tick);
         }
+        WM_TIMER if wparam.0 == TIMER_RAINBOW => {
+            let shown = with_app(|app| app.rainbow_step() && app.screen == Screen::Light);
+            if shown == Some(true) {
+                hub::redraw();
+            }
+        }
         WM_TIMER if wparam.0 == TIMER_HIDE_NOTICE => {
             let _ = KillTimer(Some(window), TIMER_HIDE_NOTICE);
             let _ = ShowWindow(NOTICE.get(), SW_HIDE);
@@ -487,6 +514,7 @@ pub fn run(open_window: bool) -> Result<()> {
         );
         sync_hud();
         sync_overlay_hotkey();
+        sync_rainbow();
         SetTimer(Some(window), TIMER_UPKEEP, UPKEEP_MS, None);
         if open_window {
             open_hub();
