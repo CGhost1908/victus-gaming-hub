@@ -2,6 +2,7 @@
 
 use windows::Win32::Graphics::Gdi::HDC;
 use windows::Win32::Graphics::GdiPlus::*;
+use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::core::{HSTRING, w};
 
 #[derive(Clone, Copy)]
@@ -56,6 +57,26 @@ impl Drop for Session {
     }
 }
 
+pub struct Image(*mut GpImage);
+
+impl Image {
+    /// Decodes an embedded PNG.
+    pub fn load(bytes: &[u8]) -> Option<Image> {
+        unsafe {
+            let stream = SHCreateMemStream(Some(bytes))?;
+            let mut bitmap = std::ptr::null_mut();
+            let status = GdipCreateBitmapFromStream(&stream, &mut bitmap);
+            (status == Ok).then_some(Image(bitmap.cast()))
+        }
+    }
+}
+
+impl Drop for Image {
+    fn drop(&mut self) {
+        unsafe { GdipDisposeImage(self.0) };
+    }
+}
+
 pub fn argb(rgb: u32, alpha: u8) -> u32 {
     (u32::from(alpha) << 24) | (rgb & 0x00FF_FFFF)
 }
@@ -81,6 +102,11 @@ impl Canvas {
 
     pub fn clear(&self, color: u32) {
         unsafe { GdipGraphicsClear(self.0, color) };
+    }
+
+    /// Draws the image scaled into `rect`.
+    pub fn image(&self, image: &Image, rect: Rect) {
+        unsafe { GdipDrawImageRect(self.0, image.0, rect.x, rect.y, rect.w, rect.h) };
     }
 
     fn with_pen(&self, color: u32, width: f32, draw: impl FnOnce(*mut GpPen)) {

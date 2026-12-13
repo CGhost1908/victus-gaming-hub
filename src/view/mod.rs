@@ -14,7 +14,7 @@ use victushub::protocol::Mode;
 
 use crate::app::App;
 use crate::command::{Command, Screen};
-use crate::gdip::{Align, Canvas, Rect, argb};
+use crate::gdip::{Align, Canvas, Image, Rect, argb};
 
 pub use performance::{curve_point_at, level_at};
 
@@ -88,12 +88,22 @@ pub fn hidden(rect: Rect, command: Command) -> Widget {
     }
 }
 
-/// Theme art placeholder (vector logo is drawn directly in the top bar).
-pub struct Art;
+/// Theme logo: decoded only while the window is open.
+pub struct Art {
+    pub logo: Option<Image>,
+}
 
 impl Art {
-    pub fn load(_theme: Theme) -> Art {
-        Art
+    pub fn load(theme: Theme) -> Art {
+        let logo: &[u8] = match theme {
+            Theme::Blue => include_bytes!("../../assets/logo_blue.png"),
+            Theme::Fire => include_bytes!("../../assets/logo_fire.png"),
+            Theme::Neon => include_bytes!("../../assets/logo_neon.png"),
+            Theme::Green => include_bytes!("../../assets/logo_green.png"),
+        };
+        Art {
+            logo: Image::load(logo),
+        }
     }
 }
 
@@ -106,18 +116,18 @@ fn nav_label(screen: Screen) -> &'static str {
 
 fn nav_width(screen: Screen) -> f32 {
     match screen {
-        Screen::Panel => 92.0,
-        Screen::Hardware => 86.0,
-        Screen::Performance => 104.0,
-        Screen::Light => 86.0,
-        Screen::System => 76.0,
-        Screen::Settings => 80.0,
+        Screen::Panel => 86.0,
+        Screen::Hardware => 80.0,
+        Screen::Performance => 98.0,
+        Screen::Light => 80.0,
+        Screen::System => 70.0,
+        Screen::Settings => 74.0,
     }
 }
 
 pub fn widgets(app: &App) -> Vec<Widget> {
     let mut list = Vec::new();
-    let mut x = 134.0;
+    let mut x = 166.0;
     for screen in Screen::ALL {
         let w = nav_width(screen);
         list.push(Widget {
@@ -250,27 +260,27 @@ fn paint_widget(canvas: &Canvas, app: &App, widget: &Widget) {
     }
 }
 
-fn paint_topbar(canvas: &Canvas, app: &App, _art: &Art) {
+fn paint_topbar(canvas: &Canvas, app: &App, art: &Art) {
     let accent = app.config.theme.colors().0;
     canvas.fill(Rect::new(0.0, 0.0, WIDTH as f32, TOP_H), 0.0, HEADER);
     canvas.line((0.0, TOP_H), (WIDTH as f32, TOP_H), BORDER, 1.0);
 
-    // Geometric Victus V-mark
-    let v_outer = [
-        (19.0, 17.0),
-        (31.0, 34.0),
-        (43.0, 17.0),
-        (38.0, 17.0),
-        (31.0, 27.0),
-        (24.0, 17.0),
-    ];
-    canvas.polygon_outline(&v_outer, argb(accent, 255), 1.8);
-    canvas.line((25.0, 20.5), (37.0, 20.5), argb(accent, 140), 1.1);
+    // Same Victus logo asset as the tray icon, paired with "Victus Gaming Hub"
+    if let Some(logo) = &art.logo {
+        canvas.image(logo, Rect::new(14.0, 14.0, 48.0, 24.0));
+    }
     canvas.bold(
         "VICTUS",
-        Rect::new(50.0, 15.0, 74.0, 22.0),
-        13.5,
+        Rect::new(66.0, 10.0, 88.0, 18.0),
+        12.5,
         TEXT,
+        Align::Left,
+    );
+    canvas.bold(
+        "GAMING HUB",
+        Rect::new(66.0, 27.0, 88.0, 14.0),
+        8.5,
+        argb(accent, 255),
         Align::Left,
     );
 

@@ -48,6 +48,24 @@ pub fn redraw() {
     }
 }
 
+fn set_window_icon(window: HWND, theme: victushub::config::Theme) {
+    let icon = tray::tray_icon(theme);
+    unsafe {
+        let _ = SendMessageW(
+            window,
+            WM_SETICON,
+            Some(WPARAM(ICON_SMALL as usize)),
+            Some(LPARAM(icon.0 as isize)),
+        );
+        let _ = SendMessageW(
+            window,
+            WM_SETICON,
+            Some(WPARAM(ICON_BIG as usize)),
+            Some(LPARAM(icon.0 as isize)),
+        );
+    }
+}
+
 fn reload_art() {
     let Some(theme) = with_app(|app| app.config.theme) else {
         return;
@@ -57,6 +75,10 @@ fn reload_art() {
             resources.art = Art::load(theme);
         }
     });
+    let window = WINDOW.get();
+    if !window.is_invalid() {
+        set_window_icon(window, theme);
+    }
 }
 
 pub fn show() -> Result<()> {
@@ -91,6 +113,7 @@ pub fn show() -> Result<()> {
             None,
         )?;
         resize(window, None);
+        set_window_icon(window, theme);
         WINDOW.set(window);
         let dark = 1i32;
         // Cosmetic only; older builds simply keep a light title bar.

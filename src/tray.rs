@@ -63,7 +63,7 @@ pub fn error_box(message: &str) {
     }
 }
 
-fn tray_icon(theme: Theme) -> HICON {
+pub fn tray_icon(theme: Theme) -> HICON {
     let png: &[u8] = match theme {
         Theme::Blue => include_bytes!("../assets/icon_blue.png"),
         Theme::Fire => include_bytes!("../assets/icon_fire.png"),
@@ -90,7 +90,7 @@ fn update_tray(action: NOTIFY_ICON_MESSAGE) {
         FanControl::Manual => Text::TipManual.get(),
     };
     let mode = mode.map_or(Text::NoMode, mode_text).get();
-    let tip = format!("Victus Hub: {mode}{fan}");
+    let tip = format!("Victus Gaming Hub: {mode}{fan}");
     let mut data = NOTIFYICONDATAW {
         cbSize: size_of::<NOTIFYICONDATAW>() as u32,
         hWnd: MAIN.get(),
@@ -280,10 +280,13 @@ unsafe extern "system" fn notice_proc(
 
 pub unsafe fn register_class(name: PCWSTR, proc: WNDPROC) -> Result<HINSTANCE> {
     let instance: HINSTANCE = GetModuleHandleW(None)?.into();
+    let icon = LoadIconW(Some(instance), PCWSTR(std::ptr::without_provenance(1)))
+        .unwrap_or_else(|_| tray_icon(Theme::default()));
     let class = WNDCLASSW {
         style: CS_DBLCLKS,
         lpfnWndProc: proc,
         hInstance: instance,
+        hIcon: icon,
         lpszClassName: name,
         hCursor: LoadCursorW(None, IDC_ARROW)?,
         ..Default::default()
