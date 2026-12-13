@@ -20,6 +20,32 @@ no network connections.
 
 ![Overlay settings](docs/screenshots/overlay.png)
 
+## Resource use
+
+![About 3 MB of RAM and 0.1 % CPU while in the tray](docs/usage.png)
+
+The window only exists while it is open; closing it hands its memory back and
+leaves a small tray process. The figures are what Task Manager shows as
+"Memory" (private working set).
+
+## Screenshots
+
+Drawn by the app's own painting code with sample data.
+
+| Hardware | Performance |
+| --- | --- |
+| ![Hardware](docs/screenshots/hardware.png) | ![Performance](docs/screenshots/performance.png) |
+| **Keyboard** | **System** |
+| ![Keyboard light](docs/screenshots/keyboard.png) | ![System](docs/screenshots/system.png) |
+| **Settings** | **Side panel settings** |
+| ![Settings](docs/screenshots/settings.png) | ![Side panel settings](docs/screenshots/side-panel-settings.png) |
+
+Over the game, the performance bar (Alt + C) and the side panel (Alt + X):
+
+![Performance bar](docs/screenshots/performance-bar.png)
+
+<img src="docs/screenshots/side-panel.png" alt="Side panel" width="300">
+
 ## Supported laptops
 
 Tested on **one** machine: HP Victus 16-r0xxx, board `8BBE` (i5-13500H,
