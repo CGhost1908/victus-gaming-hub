@@ -123,8 +123,6 @@ texts! {
     // Keyboard
     KeyboardTitle: "KEYBOARD";
     ColorTitle: "COLOUR";
-    LightIsOn: "Light on";
-    LightIsOff: "Light off";
     ColorUnreadable: "Could not read the colour table";
     // System
     GraphicsModeTitle: "GRAPHICS MODE";

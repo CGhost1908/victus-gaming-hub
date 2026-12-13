@@ -190,6 +190,10 @@ impl App {
             }
             Command::Color(rgb) => {
                 self.bios.set_keyboard_color(rgb)?;
+                if self.backlight == Some(false) {
+                    self.bios.set_backlight(true)?;
+                    self.backlight = Some(true);
+                }
                 self.color = Some(rgb);
                 Text::ColorChanged.get().into()
             }

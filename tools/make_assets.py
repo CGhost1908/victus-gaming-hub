@@ -91,7 +91,7 @@ def main() -> None:
         mark((256, 128), colors, filled=False).save(OUT / f"logo_{name}.png", optimize=True)
         icon(32, colors, background=False).save(OUT / f"icon_{name}.png", optimize=True)
     sizes = [16, 24, 32, 48, 64, 128, 256]
-    big = icon(256, THEMES["blue"], background=True)
+    big = icon(256, THEMES["fire"], background=True)
     big.save(OUT / "app.ico", sizes=[(s, s) for s in sizes])
     for stale in ["wordmark.png"]:
         (OUT / stale).unlink(missing_ok=True)

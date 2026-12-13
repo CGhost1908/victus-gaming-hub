@@ -5,8 +5,8 @@ use crate::protocol::{FAN_LEVEL_CEILING, Mode};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Theme {
-    #[default]
     Blue,
+    #[default]
     Fire,
     Neon,
     Green,

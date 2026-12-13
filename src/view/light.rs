@@ -2,7 +2,7 @@
 
 use victushub::text::Text;
 
-use super::{BACKGROUND, BORDER, MUTED, SURFACE, Widget, button, card, swatch};
+use super::{BACKGROUND, BORDER, MUTED, SURFACE, Style, Widget, card, swatch};
 use crate::app::App;
 use crate::command::Command;
 use crate::gdip::{Align, Canvas, Rect, argb};
@@ -74,24 +74,35 @@ fn keys() -> Vec<Rect> {
     list
 }
 
+/// Swatch size, spacing between swatches and the gap after the "off" one.
+const SIZE: f32 = 40.0;
+const STEP: f32 = 64.0;
+const OFF_GAP: f32 = 88.0;
+
+/// Left edge of the "off" swatch, so that the whole group is centred.
+fn swatches_left() -> f32 {
+    let width = OFF_GAP + (PER_ROW - 1) as f32 * STEP + SIZE;
+    COLORS.x + (COLORS.w - width) / 2.0
+}
+
 pub fn widgets(app: &App, list: &mut Vec<Widget>) {
+    let left = swatches_left();
+    let top = COLORS.y + 54.0;
+    let off = app.backlight == Some(false);
+    list.push(Widget {
+        rect: Rect::new(left, top + STEP / 2.0, SIZE, SIZE),
+        command: Command::Backlight(false),
+        style: Style::LightOff { selected: off },
+    });
     for (i, rgb) in SWATCHES.into_iter().enumerate() {
-        let x = COLORS.x + 24.0 + (i % PER_ROW) as f32 * 64.0;
-        let y = COLORS.y + 54.0 + (i / PER_ROW) as f32 * 64.0;
-        let rect = Rect::new(x, y, 40.0, 40.0);
+        let x = left + OFF_GAP + (i % PER_ROW) as f32 * STEP;
+        let y = top + (i / PER_ROW) as f32 * STEP;
         list.push(swatch(
-            rect,
+            Rect::new(x, y, SIZE, SIZE),
             Command::Color(rgb),
             rgb,
-            app.color == Some(rgb),
+            !off && app.color == Some(rgb),
         ));
-    }
-    let actions = [(true, Text::LightIsOn), (false, Text::LightIsOff)];
-    for (i, (on, label)) in actions.into_iter().enumerate() {
-        let y = COLORS.y + 54.0 + i as f32 * 58.0;
-        let rect = Rect::new(COLORS.x + 620.0, y, 300.0, 44.0);
-        let active = app.backlight == Some(on);
-        list.push(button(rect, Command::Backlight(on), label.get(), active));
     }
 }
 

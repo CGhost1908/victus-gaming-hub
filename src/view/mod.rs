@@ -46,6 +46,10 @@ pub enum Style {
         color: u32,
         selected: bool,
     },
+    /// The "no light" choice beside the colour swatches.
+    LightOff {
+        selected: bool,
+    },
     Switch {
         on: bool,
     },
@@ -236,6 +240,21 @@ fn paint_widget(canvas: &Canvas, app: &App, widget: &Widget) {
         Style::Nav { screen, active } => sidebar::paint_item(canvas, r, screen, active, accent),
         Style::Swatch { color, selected } => {
             canvas.fill(r, r.w / 2.0, argb(color, 255));
+            if selected {
+                let ring = Rect::new(r.x - 4.0, r.y - 4.0, r.w + 8.0, r.h + 8.0);
+                canvas.outline(ring, ring.w / 2.0, TEXT, 1.5);
+            }
+        }
+        Style::LightOff { selected } => {
+            let center = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+            let color = if selected { TEXT } else { MUTED };
+            canvas.fill(r, r.w / 2.0, BUTTON);
+            canvas.outline(r, r.w / 2.0, color, 2.0);
+            // Slash across the circle, ending on its rim.
+            let reach = r.w / 2.0 * std::f32::consts::FRAC_1_SQRT_2;
+            let from = (center.0 - reach, center.1 + reach);
+            let to = (center.0 + reach, center.1 - reach);
+            canvas.line(from, to, color, 2.0);
             if selected {
                 let ring = Rect::new(r.x - 4.0, r.y - 4.0, r.w + 8.0, r.h + 8.0);
                 canvas.outline(ring, ring.w / 2.0, TEXT, 1.5);

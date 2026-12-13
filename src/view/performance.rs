@@ -1,19 +1,21 @@
 //! Performance modes, fan control and the draggable fan curve.
 
-use victushub::config::FanControl;
+use victushub::config::{FanControl, Switch};
 use victushub::curve::{LEVEL_MIN, TEMPERATURES};
 use victushub::protocol::Mode;
 use victushub::text::{Text, fill};
 
-use super::{BORDER, MUTED, SURFACE, TEXT, Widget, button, card, dash, row};
+use super::{BORDER, MUTED, SURFACE, Style, TEXT, Widget, button, card, dash, row};
 use crate::app::App;
-use crate::command::{Command, Screen};
+use crate::command::{Command, Screen, switch_text};
 use crate::gdip::{Align, Canvas, Rect, argb};
 
 const MODES: Rect = Rect::new(18.0, 66.0, 944.0, 114.0);
 const FANS: Rect = Rect::new(18.0, 192.0, 944.0, 438.0);
 const GRAPH: Rect = Rect::new(56.0, 316.0, 634.0, 270.0);
 const POINT_HIT: f32 = 14.0;
+/// "Eco on battery" sits in the header of the mode card.
+const BATTERY_ECO: Rect = Rect::new(MODES.x + MODES.w - 60.0, MODES.y + 7.0, 46.0, 22.0);
 
 const MODE_INFO: [(Mode, Text); 3] = [
     (Mode::Eco, Text::Eco),
@@ -32,6 +34,12 @@ fn mode_rect(i: usize) -> Rect {
 }
 
 pub fn widgets(app: &App, list: &mut Vec<Widget>) {
+    let on = app.config.is_on(Switch::BatteryEco);
+    list.push(Widget {
+        rect: BATTERY_ECO,
+        command: Command::Switch(Switch::BatteryEco, !on),
+        style: Style::Switch { on },
+    });
     for (i, (mode, label)) in MODE_INFO.into_iter().enumerate() {
         list.push(button(
             mode_rect(i),
@@ -206,6 +214,14 @@ fn paint_side(canvas: &Canvas, app: &App) {
 pub fn paint(canvas: &Canvas, app: &App) {
     let colors = app.config.theme.colors();
     card(canvas, MODES, Text::ModeTitle.get(), colors.0);
+    let label = Rect::new(BATTERY_ECO.x - 210.0, BATTERY_ECO.y, 200.0, BATTERY_ECO.h);
+    canvas.bold(
+        switch_text(Switch::BatteryEco).get(),
+        label,
+        12.0,
+        TEXT,
+        Align::Right,
+    );
     card(canvas, FANS, Text::FanTitle.get(), colors.0);
     canvas.bold(
         Text::CurveTitle.get(),
