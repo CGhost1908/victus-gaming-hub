@@ -7,30 +7,50 @@ use crate::app::App;
 use crate::command::Command;
 use crate::gdip::{Align, Canvas, Rect, argb};
 
-const BOARD: Rect = Rect::new(18.0, 66.0, 944.0, 354.0);
-const KEYS: Rect = Rect::new(42.0, 112.0, 896.0, 286.0);
-const COLORS: Rect = Rect::new(18.0, 432.0, 944.0, 198.0);
+const BOARD: Rect = Rect::new(18.0, 66.0, 944.0, 344.0);
+const KEYS: Rect = Rect::new(42.0, 112.0, 896.0, 276.0);
+const COLORS: Rect = Rect::new(18.0, 422.0, 944.0, 208.0);
 const UNITS: f32 = 19.5;
 const ROWS: usize = 6;
-const PER_ROW: usize = 8;
+const PER_ROW: usize = 12;
 
-const SWATCHES: [[u8; 3]; PER_ROW * 2] = [
+/// By hue; the grid's first cell is "off", so these fill three rows of twelve.
+const SWATCHES: [[u8; 3]; PER_ROW * 3 - 1] = [
     [255, 255, 255],
+    [255, 225, 190],
     [255, 180, 120],
+    [200, 220, 255],
+    [255, 200, 220],
     [255, 0, 0],
     [255, 40, 0],
-    [255, 90, 0],
-    [255, 150, 0],
-    [180, 255, 0],
+    [255, 70, 0],
+    [255, 100, 0],
+    [255, 130, 0],
+    [255, 170, 0],
+    [255, 210, 0],
+    [255, 255, 0],
+    [190, 255, 0],
+    [120, 255, 0],
+    [60, 255, 0],
     [0, 255, 0],
-    [0, 255, 100],
+    [0, 255, 60],
+    [0, 255, 120],
+    [0, 255, 180],
+    [0, 255, 230],
     [0, 255, 255],
+    [0, 210, 255],
+    [0, 160, 255],
     [0, 110, 255],
+    [0, 60, 255],
     [0, 0, 255],
-    [90, 0, 255],
+    [60, 0, 255],
+    [110, 0, 255],
     [170, 0, 255],
-    [255, 0, 180],
-    [255, 0, 70],
+    [220, 0, 255],
+    [255, 0, 220],
+    [255, 0, 160],
+    [255, 0, 100],
+    [255, 0, 50],
 ];
 
 /// Key widths per row of the main block, in key units (15 per row).
@@ -74,31 +94,28 @@ fn keys() -> Vec<Rect> {
     list
 }
 
-/// Swatch size, spacing between swatches and the gap after the "off" one.
-const SIZE: f32 = 40.0;
-const STEP: f32 = 64.0;
-const OFF_GAP: f32 = 88.0;
+const SIZE: f32 = 38.0;
+const STEP: (f32, f32) = (66.0, 54.0);
 
-/// Left edge of the "off" swatch, so that the whole group is centred.
-fn swatches_left() -> f32 {
-    let width = OFF_GAP + (PER_ROW - 1) as f32 * STEP + SIZE;
-    COLORS.x + (COLORS.w - width) / 2.0
+/// Position of a grid cell, the whole grid centred in the card.
+fn cell(index: usize) -> Rect {
+    let width = (PER_ROW - 1) as f32 * STEP.0 + SIZE;
+    let left = COLORS.x + (COLORS.w - width) / 2.0;
+    let x = left + (index % PER_ROW) as f32 * STEP.0;
+    let y = COLORS.y + 42.0 + (index / PER_ROW) as f32 * STEP.1;
+    Rect::new(x, y, SIZE, SIZE)
 }
 
 pub fn widgets(app: &App, list: &mut Vec<Widget>) {
-    let left = swatches_left();
-    let top = COLORS.y + 54.0;
     let off = app.backlight == Some(false);
     list.push(Widget {
-        rect: Rect::new(left, top + STEP / 2.0, SIZE, SIZE),
+        rect: cell(0),
         command: Command::Backlight(false),
         style: Style::LightOff { selected: off },
     });
     for (i, rgb) in SWATCHES.into_iter().enumerate() {
-        let x = left + OFF_GAP + (i % PER_ROW) as f32 * STEP;
-        let y = top + (i / PER_ROW) as f32 * STEP;
         list.push(swatch(
-            Rect::new(x, y, SIZE, SIZE),
+            cell(i + 1),
             Command::Color(rgb),
             rgb,
             !off && app.color == Some(rgb),

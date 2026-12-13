@@ -75,6 +75,34 @@ impl Switch {
     }
 }
 
+/// What the OMEN key does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum OmenKey {
+    #[default]
+    OpenHub,
+    CycleMode,
+    MaxFan,
+    Nothing,
+}
+
+impl OmenKey {
+    pub const ALL: [OmenKey; 4] = [
+        OmenKey::OpenHub,
+        OmenKey::CycleMode,
+        OmenKey::MaxFan,
+        OmenKey::Nothing,
+    ];
+}
+
+/// The mode after `mode` when stepping through them with one key.
+pub fn next_mode(mode: Option<Mode>) -> Mode {
+    match mode {
+        Some(Mode::Eco) => Mode::Balanced,
+        Some(Mode::Balanced) => Mode::Performance,
+        Some(Mode::Performance) | None => Mode::Eco,
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Config {
     pub theme: Theme,
@@ -85,6 +113,7 @@ pub struct Config {
     pub manual: [u8; 2],
     /// Bit set of `Switch`es; read and change it with `is_on` and `with`.
     pub switches: u8,
+    pub omen_key: OmenKey,
 }
 
 impl Default for Config {
@@ -96,6 +125,7 @@ impl Default for Config {
             curve: Curve::default(),
             manual: [30, 30],
             switches: Switch::PowerSync.bit(),
+            omen_key: OmenKey::default(),
         }
     }
 }
@@ -104,6 +134,12 @@ const MODES: [(&str, Mode); 3] = [
     ("eco", Mode::Eco),
     ("balanced", Mode::Balanced),
     ("performance", Mode::Performance),
+];
+const OMEN_KEYS: [(&str, OmenKey); 4] = [
+    ("hub", OmenKey::OpenHub),
+    ("mode", OmenKey::CycleMode),
+    ("fan", OmenKey::MaxFan),
+    ("none", OmenKey::Nothing),
 ];
 const FANS: [(&str, FanControl); 4] = [
     ("auto", FanControl::Auto),
@@ -188,6 +224,10 @@ impl Config {
                 fan: lookup(&FANS, value).unwrap_or(self.fan),
                 ..self
             },
+            "omen_key" => Config {
+                omen_key: lookup(&OMEN_KEYS, value).unwrap_or(self.omen_key),
+                ..self
+            },
             "curve" => Config {
                 curve: parse_curve(value).unwrap_or(self.curve),
                 ..self
@@ -219,6 +259,9 @@ impl Config {
                 .unwrap_or("none"),
             name_of(&FANS, self.fan).unwrap_or("auto"),
         );
+        if let Some(name) = name_of(&OMEN_KEYS, self.omen_key) {
+            text.push_str(&format!("omen_key={name}\n"));
+        }
         for switch in Switch::ALL {
             let state = if self.is_on(switch) { "on" } else { "off" };
             text.push_str(&format!("{}={state}\n", switch.key()));
@@ -230,6 +273,24 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn omen_key_choice_survives_a_round_trip() {
+        for omen_key in OmenKey::ALL {
+            let config = Config {
+                omen_key,
+                ..Config::default()
+            };
+            assert_eq!(Config::parse(&config.to_text()), config);
+        }
+    }
+
+    #[test]
+    fn one_key_steps_through_every_mode() {
+        assert_eq!(next_mode(Some(Mode::Eco)), Mode::Balanced);
+        assert_eq!(next_mode(Some(Mode::Balanced)), Mode::Performance);
+        assert_eq!(next_mode(Some(Mode::Performance)), Mode::Eco);
+    }
 
     #[test]
     fn saved_settings_load_back() {

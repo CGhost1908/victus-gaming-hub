@@ -1,6 +1,7 @@
 //! Tray icon, global hotkeys, background upkeep and the short on-screen notice.
 
 use std::cell::{Cell, RefCell};
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -16,13 +17,14 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
-use victushub::config::{FanControl, Theme};
+use victushub::config::{FanControl, OmenKey, Theme, next_mode};
 use victushub::protocol::Mode;
 use victushub::text::{Text, fill};
 
 use crate::app::{App, Command};
 use crate::command::mode_text;
 use crate::hub;
+use crate::omen_key::{self, WM_OMEN_KEY};
 
 const WM_TRAY: u32 = WM_APP + 1;
 /// Sent by a second launch to open the window of the running one.
@@ -30,6 +32,8 @@ const WM_OPEN: u32 = WM_APP + 2;
 const TIMER_UPKEEP: usize = 1;
 const TIMER_HIDE_NOTICE: usize = 2;
 const UPKEEP_MS: u32 = 3_000;
+/// Presses closer together than this count as one.
+const OMEN_KEY_PAUSE: Duration = Duration::from_millis(400);
 const NOTICE_MS: u32 = 1_500;
 
 const MENU_ECO: usize = 1;
@@ -185,6 +189,31 @@ fn menu_command(choice: usize) {
     }
 }
 
+fn omen_key_pressed() {
+    thread_local! {
+        static LAST: Cell<Option<Instant>> = const { Cell::new(None) };
+    }
+    let now = Instant::now();
+    if LAST
+        .replace(Some(now))
+        .is_some_and(|last| now.duration_since(last) < OMEN_KEY_PAUSE)
+    {
+        return;
+    }
+    let Some((action, mode)) = with_app(|app| (app.config.omen_key, app.config.mode)) else {
+        return;
+    };
+    match action {
+        OmenKey::OpenHub => {
+            open_hub();
+            hub::raise();
+        }
+        OmenKey::CycleMode => execute_with_notice(Command::Mode(next_mode(mode))),
+        OmenKey::MaxFan => menu_command(MENU_MAX_FAN),
+        OmenKey::Nothing => {}
+    }
+}
+
 fn show_menu(window: HWND) {
     let Some((mode, max_fan)) =
         with_app(|app| (app.config.mode, app.config.fan == FanControl::Max))
@@ -237,6 +266,7 @@ unsafe extern "system" fn main_proc(
             _ => {}
         },
         WM_OPEN => open_hub(),
+        WM_OMEN_KEY => omen_key_pressed(),
         WM_HOTKEY => menu_command(wparam.0),
         WM_TIMER if wparam.0 == TIMER_UPKEEP => {
             with_app(App::tick);
@@ -365,6 +395,7 @@ pub fn run(open_window: bool) -> Result<()> {
         MAIN.set(window);
         NOTICE.set(notice);
         APP.set(Some(app));
+        omen_key::listen(window);
 
         // Explorer runs unelevated; let its messages reach this elevated window.
         TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));

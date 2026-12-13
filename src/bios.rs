@@ -83,47 +83,54 @@ unsafe fn read_bytes(value: &VARIANT) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// A `root\\wmi` connection for the calling thread.
+pub fn connect_wmi() -> Result<IWbemServices> {
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        // Process-wide: the second connection (sampling thread) finds it set.
+        if let Err(error) = CoInitializeSecurity(
+            None,
+            -1,
+            None,
+            None,
+            RPC_C_AUTHN_LEVEL_DEFAULT,
+            RPC_C_IMP_LEVEL_IMPERSONATE,
+            None,
+            EOAC_NONE,
+            None,
+        ) && error.code() != RPC_E_TOO_LATE
+        {
+            return Err(error);
+        }
+        let locator: IWbemLocator = CoCreateInstance(&WbemLocator, None, CLSCTX_INPROC_SERVER)?;
+        let services = locator.ConnectServer(
+            &BSTR::from("root\\wmi"),
+            &BSTR::new(),
+            &BSTR::new(),
+            &BSTR::new(),
+            0,
+            &BSTR::new(),
+            None,
+        )?;
+        // NTLM (10), no authorization service (0).
+        CoSetProxyBlanket(
+            &services,
+            10,
+            0,
+            None,
+            RPC_C_AUTHN_LEVEL_CALL,
+            RPC_C_IMP_LEVEL_IMPERSONATE,
+            None,
+            EOAC_NONE,
+        )?;
+        Ok(services)
+    }
+}
+
 impl Bios {
     pub fn connect() -> Result<Self> {
+        let services = connect_wmi()?;
         unsafe {
-            CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
-            // Process-wide: the second connection (sampling thread) finds it set.
-            if let Err(error) = CoInitializeSecurity(
-                None,
-                -1,
-                None,
-                None,
-                RPC_C_AUTHN_LEVEL_DEFAULT,
-                RPC_C_IMP_LEVEL_IMPERSONATE,
-                None,
-                EOAC_NONE,
-                None,
-            ) && error.code() != RPC_E_TOO_LATE
-            {
-                return Err(error);
-            }
-            let locator: IWbemLocator = CoCreateInstance(&WbemLocator, None, CLSCTX_INPROC_SERVER)?;
-            let services = locator.ConnectServer(
-                &BSTR::from("root\\wmi"),
-                &BSTR::new(),
-                &BSTR::new(),
-                &BSTR::new(),
-                0,
-                &BSTR::new(),
-                None,
-            )?;
-            // NTLM (10), no authorization service (0).
-            CoSetProxyBlanket(
-                &services,
-                10,
-                0,
-                None,
-                RPC_C_AUTHN_LEVEL_CALL,
-                RPC_C_IMP_LEVEL_IMPERSONATE,
-                None,
-                EOAC_NONE,
-            )?;
-
             let class = |name: &str| -> Result<IWbemClassObject> {
                 let mut object = None;
                 services.GetObject(

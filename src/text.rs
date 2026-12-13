@@ -152,6 +152,10 @@ texts! {
     ThemeNeon: "Neon";
     ThemeGreen: "Venom green";
     Behaviour: "BEHAVIOUR";
+    OmenKeyTitle: "OMEN KEY";
+    OmenOpen: "Open hub";
+    OmenCycle: "Switch mode";
+    OmenNothing: "Do nothing";
     WinKeyLock: "Windows key lock";
     PowerSync: "Sync Windows power mode";
     BatteryEco: "Eco on battery";

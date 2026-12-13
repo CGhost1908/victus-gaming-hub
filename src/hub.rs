@@ -81,6 +81,21 @@ fn reload_art() {
     }
 }
 
+/// Puts the window above others; a key press seen through WMI does not give
+/// the app the right to take focus by itself.
+pub fn raise() {
+    let window = WINDOW.get();
+    if window.is_invalid() {
+        return;
+    }
+    let flags = SWP_NOMOVE | SWP_NOSIZE;
+    // SAFETY: the window belongs to this thread; failure only leaves it behind.
+    unsafe {
+        let _ = SetWindowPos(window, Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
+        let _ = SetWindowPos(window, Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags);
+    }
+}
+
 pub fn show() -> Result<()> {
     unsafe {
         let existing = WINDOW.get();

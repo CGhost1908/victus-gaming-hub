@@ -203,6 +203,13 @@ impl App {
             }
             Command::FanStep(fan, direction) => self.step_fan(fan.min(1), direction)?,
             Command::Switch(switch, on) => self.set_switch(switch, on)?,
+            Command::OmenKey(omen_key) => {
+                self.config = Config {
+                    omen_key,
+                    ..self.config
+                };
+                String::new()
+            }
         })
     }
 

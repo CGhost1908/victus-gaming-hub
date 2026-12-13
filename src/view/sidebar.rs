@@ -42,7 +42,7 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
 }
 
 /// A 16 px line icon centred on `(x, y)`.
-fn icon(canvas: &Canvas, screen: Screen, (x, y): (f32, f32), color: u32) {
+pub(super) fn icon(canvas: &Canvas, screen: Screen, (x, y): (f32, f32), color: u32) {
     let line = |from: (f32, f32), to: (f32, f32)| {
         canvas.line((x + from.0, y + from.1), (x + to.0, y + to.1), color, 1.6);
     };

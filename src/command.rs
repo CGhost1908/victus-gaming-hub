@@ -1,6 +1,6 @@
 //! What the user can ask for, and the text key that names each thing.
 
-use victushub::config::{FanControl, Switch, Theme};
+use victushub::config::{FanControl, OmenKey, Switch, Theme};
 use victushub::protocol::Mode;
 use victushub::text::Text;
 
@@ -50,6 +50,7 @@ pub enum Command {
     SelectFan(usize),
     FanStep(usize, i8),
     Switch(Switch, bool),
+    OmenKey(OmenKey),
 }
 
 pub fn mode_text(mode: Mode) -> Text {
@@ -62,6 +63,15 @@ pub fn mode_text(mode: Mode) -> Text {
 
 pub fn fan_text(fan: usize) -> Text {
     [Text::CpuFan, Text::GpuFan][fan.min(1)]
+}
+
+pub fn omen_key_text(action: OmenKey) -> Text {
+    match action {
+        OmenKey::OpenHub => Text::OmenOpen,
+        OmenKey::CycleMode => Text::OmenCycle,
+        OmenKey::MaxFan => Text::MaxFanToggle,
+        OmenKey::Nothing => Text::OmenNothing,
+    }
 }
 
 pub fn theme_text(theme: Theme) -> Text {

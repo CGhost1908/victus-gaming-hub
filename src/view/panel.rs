@@ -6,7 +6,8 @@ use victushub::protocol::Mode;
 use victushub::text::Text;
 
 use super::{
-    BORDER, MUTED, SURFACE, TEXT, Widget, bar, button, card, dash, gib, rate_text, row, sparkline,
+    BORDER, Icon, MUTED, SURFACE, TEXT, Widget, bar, button, card, dash, gib, rate_text, row,
+    sparkline,
 };
 use crate::app::App;
 use crate::command::Command;
@@ -35,12 +36,15 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
             btn_w,
             34.0,
         );
-        list.push(button(
-            rect,
-            Command::Mode(mode),
-            label,
-            app.config.mode == Some(mode),
-        ));
+        list.push(
+            button(
+                rect,
+                Command::Mode(mode),
+                label,
+                app.config.mode == Some(mode),
+            )
+            .with_icon(Icon::mode(mode)),
+        );
     }
     let fans = [
         (FanControl::Auto, Text::FanAuto.get()),
@@ -54,12 +58,9 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
             fan_w,
             32.0,
         );
-        list.push(button(
-            rect,
-            Command::Fan(fan),
-            label,
-            app.config.fan == fan,
-        ));
+        list.push(
+            button(rect, Command::Fan(fan), label, app.config.fan == fan).with_icon(Icon::fan(fan)),
+        );
     }
 }
 

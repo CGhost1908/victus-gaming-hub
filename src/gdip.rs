@@ -278,6 +278,48 @@ impl Canvas {
         self.styled(text, rect, (size, Weight::Bold), color, align);
     }
 
+    /// Width in pixels that `text` needs on one line.
+    pub fn text_width(&self, text: &str, size: f32, bold: bool) -> f32 {
+        let style = if bold {
+            FontStyleBold
+        } else {
+            FontStyleRegular
+        };
+        let text = HSTRING::from(text);
+        let mut bounds = RectF::default();
+        // SAFETY: every handle is created, used and released inside this call.
+        unsafe {
+            let mut family = std::ptr::null_mut();
+            if GdipCreateFontFamilyFromName(w!("Segoe UI"), std::ptr::null_mut(), &mut family) != Ok
+            {
+                return 0.0;
+            }
+            let mut font = std::ptr::null_mut();
+            if GdipCreateFont(family, size, style.0, UnitPixel, &mut font) == Ok {
+                let layout = RectF {
+                    X: 0.0,
+                    Y: 0.0,
+                    Width: 1000.0,
+                    Height: 100.0,
+                };
+                GdipMeasureString(
+                    self.0,
+                    &text,
+                    -1,
+                    font,
+                    &layout,
+                    std::ptr::null(),
+                    &mut bounds,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                );
+            }
+            GdipDeleteFont(font);
+            GdipDeleteFontFamily(family);
+        }
+        bounds.Width
+    }
+
     fn styled(&self, text: &str, rect: Rect, font: (f32, Weight), color: u32, align: Align) {
         let (size, weight) = font;
         let style = match weight {

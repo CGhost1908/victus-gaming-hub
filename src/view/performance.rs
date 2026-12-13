@@ -5,7 +5,7 @@ use victushub::curve::{LEVEL_MIN, TEMPERATURES};
 use victushub::protocol::Mode;
 use victushub::text::{Text, fill};
 
-use super::{BORDER, MUTED, SURFACE, Style, TEXT, Widget, button, card, dash, row};
+use super::{BORDER, Icon, MUTED, SURFACE, Style, TEXT, Widget, button, card, dash, row};
 use crate::app::App;
 use crate::command::{Command, Screen, switch_text};
 use crate::gdip::{Align, Canvas, Rect, argb};
@@ -41,12 +41,15 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
         style: Style::Switch { on },
     });
     for (i, (mode, label)) in MODE_INFO.into_iter().enumerate() {
-        list.push(button(
-            mode_rect(i),
-            Command::Mode(mode),
-            label.get(),
-            app.config.mode == Some(mode),
-        ));
+        list.push(
+            button(
+                mode_rect(i),
+                Command::Mode(mode),
+                label.get(),
+                app.config.mode == Some(mode),
+            )
+            .with_icon(Icon::mode(mode)),
+        );
     }
     let fans = [
         (FanControl::Auto, Text::Auto.get()),
@@ -56,20 +59,20 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
     ];
     for (i, (fan, label)) in fans.into_iter().enumerate() {
         let rect = Rect::new(FANS.x + 14.0 + i as f32 * 124.0, FANS.y + 36.0, 116.0, 34.0);
-        list.push(button(
-            rect,
-            Command::Fan(fan),
-            label,
-            app.config.fan == fan,
-        ));
+        list.push(
+            button(rect, Command::Fan(fan), label, app.config.fan == fan).with_icon(Icon::fan(fan)),
+        );
     }
     let rect = Rect::new(FANS.x + FANS.w - 180.0, FANS.y + 36.0, 166.0, 34.0);
-    list.push(button(
-        rect,
-        Command::Screen(Screen::Hardware),
-        Text::PerFan.get(),
-        false,
-    ));
+    list.push(
+        button(
+            rect,
+            Command::Screen(Screen::Hardware),
+            Text::PerFan.get(),
+            false,
+        )
+        .with_icon(Icon::Fan),
+    );
 }
 
 fn point(app: &App, index: usize) -> (f32, f32) {

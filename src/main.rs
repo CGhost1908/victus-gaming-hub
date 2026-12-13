@@ -9,6 +9,7 @@ mod command;
 mod gdip;
 mod hub;
 mod monitor;
+mod omen_key;
 mod pawn;
 mod readings;
 mod sampler;

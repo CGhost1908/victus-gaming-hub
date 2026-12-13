@@ -2,6 +2,7 @@
 //! list drives drawing and clicks.
 
 mod hardware;
+mod icons;
 mod light;
 mod panel;
 mod performance;
@@ -15,6 +16,7 @@ use victushub::history::{HISTORY_LEN, History};
 use crate::app::App;
 use crate::command::{Command, Screen};
 use crate::gdip::{Align, Canvas, Image, Rect, argb};
+pub use icons::Icon;
 
 pub const WIDTH: i32 = 1180;
 pub const HEIGHT: i32 = 606;
@@ -37,6 +39,7 @@ pub enum Style {
     Button {
         label: &'static str,
         active: bool,
+        icon: Option<Icon>,
     },
     Nav {
         screen: Screen,
@@ -67,7 +70,26 @@ pub fn button(rect: Rect, command: Command, label: &'static str, active: bool) -
     Widget {
         rect,
         command,
-        style: Style::Button { label, active },
+        style: Style::Button {
+            label,
+            active,
+            icon: None,
+        },
+    }
+}
+
+impl Widget {
+    /// The same button with an icon before its label; other widgets are kept.
+    pub fn with_icon(self, icon: Icon) -> Widget {
+        let style = match self.style {
+            Style::Button { label, active, .. } => Style::Button {
+                label,
+                active,
+                icon: Some(icon),
+            },
+            other => other,
+        };
+        Widget { style, ..self }
     }
 }
 
@@ -226,15 +248,31 @@ fn paint_widget(canvas: &Canvas, app: &App, widget: &Widget) {
     let accent = app.config.theme.colors().0;
     let r = widget.rect;
     match widget.style {
-        Style::Button { label, active } => {
-            if active {
-                canvas.fill(r, 6.0, argb(accent, 34));
-                canvas.outline(r, 6.0, argb(accent, 255), 1.5);
-                canvas.bold(label, r, 12.5, TEXT, Align::Center);
+        Style::Button {
+            label,
+            active,
+            icon,
+        } => {
+            let (fill, edge, width, color) = if active {
+                (argb(accent, 34), argb(accent, 255), 1.5, TEXT)
             } else {
-                canvas.fill(r, 6.0, BUTTON);
-                canvas.outline(r, 6.0, FAINT, 1.0);
-                canvas.text(label, r, 12.5, 0xFFD6_D6DA, Align::Center);
+                (BUTTON, FAINT, 1.0, 0xFFD6_D6DA)
+            };
+            canvas.fill(r, 6.0, fill);
+            canvas.outline(r, 6.0, edge, width);
+            // Icon and label are centred together.
+            let size = 12.5;
+            let text_width = canvas.text_width(label, size, active);
+            let lead = if icon.is_some() { 24.0 } else { 0.0 };
+            let left = r.x + (r.w - lead - text_width) / 2.0;
+            if let Some(icon) = icon {
+                icons::draw(canvas, icon, (left + 8.0, r.y + r.h / 2.0), color);
+            }
+            let area = Rect::new(left + lead - 4.0, r.y, text_width + 8.0, r.h);
+            if active {
+                canvas.bold(label, area, size, color, Align::Center);
+            } else {
+                canvas.text(label, area, size, color, Align::Center);
             }
         }
         Style::Nav { screen, active } => sidebar::paint_item(canvas, r, screen, active, accent),

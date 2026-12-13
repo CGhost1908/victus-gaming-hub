@@ -2,7 +2,7 @@
 
 use victushub::text::{Text, fill};
 
-use super::{BORDER, MUTED, TEXT, Widget, bar, button, card, dash, gib, row};
+use super::{BORDER, Icon, MUTED, TEXT, Widget, bar, button, card, dash, gib, row};
 use crate::app::App;
 use crate::command::{Command, adapter_text};
 use crate::gdip::{Align, Canvas, Rect};
@@ -17,7 +17,8 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
         let x = GRAPHICS.x + 14.0 + i as f32 * 220.0;
         let rect = Rect::new(x, GRAPHICS.y + 40.0, 208.0, 44.0);
         let command = Command::Graphics(i as u8);
-        list.push(button(rect, command, label.get(), usize::from(mode) == i));
+        let icon = if i == 0 { Icon::Hybrid } else { Icon::Discrete };
+        list.push(button(rect, command, label.get(), usize::from(mode) == i).with_icon(icon));
     }
 }
 

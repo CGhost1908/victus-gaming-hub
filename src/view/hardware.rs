@@ -4,7 +4,9 @@
 use victushub::config::FanControl;
 use victushub::text::{Text, fill};
 
-use super::{BORDER, CARD, MUTED, SURFACE, TEXT, Widget, bar, button, card, dash, gib, hidden};
+use super::{
+    BORDER, CARD, Icon, MUTED, SURFACE, TEXT, Widget, bar, button, card, dash, gib, hidden,
+};
 use crate::app::App;
 use crate::command::{Command, fan_text};
 use crate::gdip::{Align, Canvas, Rect, argb};
@@ -69,12 +71,9 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
     ];
     for (i, (fan, label)) in controls.into_iter().enumerate() {
         let rect = Rect::new(474.0 + i as f32 * 118.0, PANEL.y + 18.0, 110.0, 32.0);
-        list.push(button(
-            rect,
-            Command::Fan(fan),
-            label,
-            app.config.fan == fan,
-        ));
+        list.push(
+            button(rect, Command::Fan(fan), label, app.config.fan == fan).with_icon(Icon::fan(fan)),
+        );
     }
     let fan = app.selected_fan;
     let y = PANEL.y + 82.0;
