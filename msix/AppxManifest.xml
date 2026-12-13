@@ -8,7 +8,7 @@
   <Identity Name="@NAME@" Publisher="@PUBLISHER@" Version="@VERSION@" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>@TITLE@</DisplayName>
-    <PublisherDisplayName>CGhost1908</PublisherDisplayName>
+    <PublisherDisplayName>@DISPLAY@</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
   <Dependencies>

@@ -70,7 +70,11 @@ fn config_path() -> PathBuf {
 
 impl App {
     pub fn new() -> Result<App> {
-        let bios = Bios::connect()?;
+        // The first thing a computer that is not a Victus fails at.
+        let bios = Bios::connect().map_err(|error| {
+            let message = format!("{}\n\n{}", Text::NotSupported.get(), error.message());
+            windows::core::Error::new(error.code(), message)
+        })?;
         let path = config_path();
         // A missing file just means first start.
         let config = std::fs::read_to_string(&path)

@@ -123,9 +123,16 @@ fn render(app: &app::App, name: &str, size: (i32, i32), paint: Painter) {
     unsafe {
         let screen = GetDC(None);
         let memory = CreateCompatibleDC(Some(screen));
-        let bitmap = CreateCompatibleBitmap(screen, size.0, size.1);
+        // Store screenshots must be at least 1366 x 768.
+        let scale = if cfg!(feature = "store") { 1.5 } else { 1.0 };
+        let pixels = |side: i32| (side as f32 * scale).round() as i32;
+        let bitmap = CreateCompatibleBitmap(screen, pixels(size.0), pixels(size.1));
         SelectObject(memory, bitmap.into());
-        paint(&gdip::Canvas::new(memory, 1.0).expect("canvas"), app, &art);
+        paint(
+            &gdip::Canvas::new(memory, scale).expect("canvas"),
+            app,
+            &art,
+        );
         let mut image = std::ptr::null_mut();
         GdipCreateBitmapFromHBITMAP(bitmap, HPALETTE::default(), &mut image);
         let png = GUID::from_u128(0x557cf406_1a04_11d3_9a73_0000f81ef32e);

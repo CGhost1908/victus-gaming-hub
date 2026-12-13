@@ -146,6 +146,7 @@ texts! {
     Unknown: "Unknown";
     // Settings
     ThemeTitle: "THEME";
+    NotSupported: "This app controls HP Victus laptops through their BIOS, and this computer does not offer those controls. It works only on HP Victus laptops.";
     WelcomeQuestion: "Which performance mode should your laptop use?";
     EcoNote: "Quieter and cooler, longer on battery";
     BalancedNote: "Everyday use and most games";
