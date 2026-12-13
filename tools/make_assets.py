@@ -36,12 +36,13 @@ def v_points(left: float, top: float, width: float, height: float) -> list[tuple
     return [(left + x * width, top + y * height) for x, y in V_SHAPE]
 
 
-def contour_lines(draw: ImageDraw.ImageDraw, box: tuple, line: int) -> None:
+def contour_lines(draw: ImageDraw.ImageDraw, box: tuple, line: int, count: int = 7) -> None:
     """Flowing lines; an original pattern, not traced from any artwork."""
     left, top, width, height = box
-    for index in range(7):
-        base = top + height * (0.08 + index * 0.13)
-        phase = index * 0.9
+    for index in range(count):
+        place = index * 7 / count
+        base = top + height * (0.08 + place * 0.13)
+        phase = place * 0.9
         points = []
         for step in range(121):
             t = step / 120
@@ -71,17 +72,28 @@ def mark(size: tuple[int, int], colors: tuple, filled: bool) -> Image.Image:
     return image.resize(size, Image.LANCZOS)
 
 
-def icon(size: int, colors: tuple, background: bool) -> Image.Image:
-    canvas = Image.new("RGBA", (size * SCALE, size * SCALE), (0, 0, 0, 0))
-    if background:
-        radius = size * SCALE // 5
-        ImageDraw.Draw(canvas).rounded_rectangle(
-            (0, 0, size * SCALE - 1, size * SCALE - 1), radius=radius, fill=(10, 11, 16, 255)
-        )
-    inner = int(size * SCALE * (0.78 if background else 0.98))
-    v = mark((inner // SCALE, inner // SCALE // 2), colors, filled=True).resize((inner, inner // 2), Image.LANCZOS)
-    canvas.alpha_composite(v, ((size * SCALE - inner) // 2, (size * SCALE - inner // 2) // 2 + size * SCALE // 16))
-    return canvas.resize((size, size), Image.LANCZOS)
+def icon(size: int, colors: tuple) -> Image.Image:
+    """The logo for a square icon: fewer, relatively thicker lines when small."""
+    side = size * SCALE
+    # Taller than the 2:1 logo, so that it still reads in a small square.
+    width, height = side * 0.96, side * 0.68
+    box = ((side - width) / 2, (side - height) / 2, width, height)
+    points = v_points(*box)
+    shape = Image.new("L", (side, side))
+    ImageDraw.Draw(shape).polygon(points, fill=255)
+    stroke = round(max(size * 0.03, 1.5 if size >= 24 else 1.2) * SCALE)
+    count = 7 if size >= 128 else 4 if size >= 48 else 2
+    lines = Image.new("L", (side, side))
+    contour_lines(ImageDraw.Draw(lines), box, round(max(size * 0.018, 1.1) * SCALE), count)
+    alpha = ImageChops.multiply(lines, shape)
+    outline = ImageDraw.Draw(alpha)
+    outline.line(points + points[:2], fill=255, width=stroke, joint="curve")
+    if size < 48:
+        # A faint fill keeps the shape visible on any taskbar.
+        alpha = ImageChops.lighter(alpha, shape.point(lambda v: v * 2 // 5))
+    image = gradient((side, side), *colors).convert("RGBA")
+    image.putalpha(alpha)
+    return image.resize((size, size), Image.LANCZOS)
 
 
 def main() -> None:
@@ -89,10 +101,10 @@ def main() -> None:
     for name, colors in THEMES.items():
         # 2x the 128x64 logical size the window draws it at.
         mark((256, 128), colors, filled=False).save(OUT / f"logo_{name}.png", optimize=True)
-        icon(32, colors, background=False).save(OUT / f"icon_{name}.png", optimize=True)
+        icon(32, colors).save(OUT / f"icon_{name}.png", optimize=True)
     sizes = [16, 24, 32, 48, 64, 128, 256]
-    big = icon(256, THEMES["fire"], background=True)
-    big.save(OUT / "app.ico", sizes=[(s, s) for s in sizes])
+    images = [icon(size, THEMES["fire"]) for size in sizes]
+    images[-1].save(OUT / "app.ico", sizes=[(s, s) for s in sizes], append_images=images[:-1])
     for stale in ["wordmark.png"]:
         (OUT / stale).unlink(missing_ok=True)
 
