@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 PackageIdentifier: CGhost1908.VictusGamingHub
 PackageVersion: 0.2.0
 PackageLocale: en-US
@@ -26,4 +26,4 @@ Tags:
 - victus
 ReleaseNotesUrl: https://github.com/CGhost1908/victus-gaming-hub/releases/tag/v0.2.0
 ManifestType: defaultLocale
-ManifestVersion: 1.10.0
+ManifestVersion: 1.28.0
