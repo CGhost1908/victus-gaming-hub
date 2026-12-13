@@ -360,14 +360,14 @@ fn paint_callout(canvas: &Canvas, c: &Callout, accent: u32) {
         title_color,
         Align::Left,
     );
-    canvas.mono_bold(
+    canvas.bold(
         c.value,
         Rect::new(rect.x + 12.0, rect.y + 24.0, rect.w - 24.0, 24.0),
         16.0,
         TEXT,
         Align::Left,
     );
-    canvas.mono(
+    canvas.text(
         c.sub,
         Rect::new(rect.x + 12.0, rect.y + 49.0, rect.w - 24.0, 15.0),
         10.5,
@@ -556,7 +556,7 @@ fn paint_panel(canvas: &Canvas, app: &App, colors: (u32, u32)) {
             8.0,
         );
     }
-    canvas.mono_bold(
+    canvas.bold(
         &rpm.map_or_else(dash, |v| v.to_string()),
         Rect::new(center.0 - 46.0, center.1 - 20.0, 92.0, 26.0),
         22.0,
@@ -570,7 +570,7 @@ fn paint_panel(canvas: &Canvas, app: &App, colors: (u32, u32)) {
         MUTED,
         Align::Center,
     );
-    canvas.mono(
+    canvas.text(
         &fill(Text::Limit.get(), &[&max_rpm.to_string()]),
         Rect::new(center.0 - 46.0, center.1 + 48.0, 92.0, 14.0),
         10.0,
@@ -585,7 +585,7 @@ fn paint_panel(canvas: &Canvas, app: &App, colors: (u32, u32)) {
 
     let target = u32::from(app.config.manual[fan]) * 100;
     let readout = Rect::new(310.0, strip.y + 14.0, 144.0, 48.0);
-    canvas.mono_bold(
+    canvas.bold(
         &format!("{target} RPM"),
         Rect::new(readout.x, readout.y, readout.w, 26.0),
         19.0,

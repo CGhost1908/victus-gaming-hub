@@ -100,7 +100,7 @@ pub fn paint(canvas: &Canvas, app: &App) {
     card(canvas, BOARD, Text::KeyboardTitle.get(), accent);
 
     if let Some([r, g, b]) = app.color {
-        canvas.mono_bold(
+        canvas.bold(
             &format!("#{r:02X}{g:02X}{b:02X}"),
             Rect::new(BOARD.x + BOARD.w - 114.0, BOARD.y + 10.0, 100.0, 16.0),
             10.5,

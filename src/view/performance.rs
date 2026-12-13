@@ -110,7 +110,7 @@ fn paint_curve(canvas: &Canvas, app: &App, colors: (u32, u32)) {
     for (i, temperature) in TEMPERATURES.iter().enumerate() {
         let (x, _) = point(app, i);
         canvas.line((x, GRAPH.y), (x, GRAPH.y + GRAPH.h), BORDER, 1.0);
-        canvas.mono(
+        canvas.text(
             &format!("{temperature}°"),
             Rect::new(x - 24.0, GRAPH.y + GRAPH.h + 8.0, 48.0, 16.0),
             11.0,
@@ -123,7 +123,7 @@ fn paint_curve(canvas: &Canvas, app: &App, colors: (u32, u32)) {
     for (i, &(x, y)) in points.iter().enumerate() {
         canvas.dot((x, y), 5.5, argb(colors.0, alpha));
         let rpm = u32::from(app.config.curve.levels[i]) * 100;
-        canvas.mono_bold(
+        canvas.bold(
             &rpm.to_string(),
             Rect::new(x - 28.0, y - 24.0, 56.0, 16.0),
             11.0,
@@ -149,7 +149,7 @@ fn paint_curve(canvas: &Canvas, app: &App, colors: (u32, u32)) {
             1.5,
         );
         let label = Rect::new(x - 32.0, GRAPH.y - 22.0, 64.0, 16.0);
-        canvas.mono_bold(
+        canvas.bold(
             &fill(Text::Now.get(), &[&temp.to_string()]),
             label,
             10.5,

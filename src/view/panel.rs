@@ -14,6 +14,7 @@ use crate::gdip::{Align, Canvas, Rect, argb};
 
 const CPU_CARD: Rect = Rect::new(18.0, 66.0, 466.0, 196.0);
 const GPU_CARD: Rect = Rect::new(496.0, 66.0, 466.0, 196.0);
+const RING_R: f32 = 36.0;
 const SMALL_Y: f32 = 274.0;
 const SMALL_W: f32 = 227.0;
 const SMALL_H: f32 = 106.0;
@@ -67,73 +68,48 @@ struct Unit<'a> {
     title: &'a str,
     temp: Option<u32>,
     clock: String,
-    load: String,
+    load: Option<u32>,
     watts: String,
     temps: &'a History,
     loads: &'a History,
 }
 
+/// Load as a ring with the temperature beneath, the way OMEN shows "My PC".
+fn paint_gauge(canvas: &Canvas, center: (f32, f32), unit: &Unit, accent: u32) {
+    const START: f32 = -90.0;
+    canvas.arc(center, RING_R, (0.0, 360.0), BORDER, 5.0);
+    if let Some(load) = unit.load.filter(|&load| load > 0) {
+        let sweep = 360.0 * load.min(100) as f32 / 100.0;
+        canvas.arc(center, RING_R, (START, sweep), argb(accent, 255), 5.0);
+    }
+    let text = unit.load.map_or_else(dash, |load| format!("{load}%"));
+    let inside = Rect::new(center.0 - RING_R, center.1 - 12.0, RING_R * 2.0, 24.0);
+    canvas.bold(&text, inside, 17.0, TEXT, Align::Center);
+    let temp = unit.temp.map_or_else(dash, |t| format!("{t}°C"));
+    let color = match unit.temp {
+        Some(t) if t >= 85 => 0xFFEF_4444,
+        Some(t) if t >= 70 => 0xFFFB_BF24,
+        Some(_) => 0xFF34_D399,
+        None => MUTED,
+    };
+    let below = Rect::new(center.0 - 50.0, center.1 + RING_R + 8.0, 100.0, 22.0);
+    canvas.bold(&temp, below, 16.0, color, Align::Center);
+}
+
 fn paint_unit(canvas: &Canvas, rect: Rect, unit: &Unit, colors: (u32, u32)) {
     card(canvas, rect, unit.title, colors.0);
-    canvas.mono_bold(
-        &unit.clock,
-        Rect::new(rect.x + rect.w - 134.0, rect.y + 10.0, 120.0, 16.0),
-        10.5,
-        argb(colors.0, 255),
-        Align::Right,
-    );
-
-    let temp_num = unit.temp.map_or_else(dash, |t| t.to_string());
-    canvas.mono_bold(
-        &temp_num,
-        Rect::new(rect.x + 14.0, rect.y + 34.0, 72.0, 44.0),
-        36.0,
-        TEXT,
-        Align::Left,
-    );
-    if unit.temp.is_some() {
-        canvas.mono(
-            "°C",
-            Rect::new(rect.x + 68.0, rect.y + 46.0, 32.0, 24.0),
-            16.0,
-            MUTED,
-            Align::Left,
-        );
+    paint_gauge(canvas, (rect.x + 64.0, rect.y + 90.0), unit, colors.0);
+    let left = rect.x + 128.0;
+    let width = rect.x + rect.w - 14.0 - left;
+    let facts = [("Clock", &unit.clock), ("Power", &unit.watts)];
+    for (i, (name, value)) in facts.into_iter().enumerate() {
+        let x = left + i as f32 * width / 2.0;
+        let caption = Rect::new(x, rect.y + 34.0, width / 2.0 - 8.0, 14.0);
+        canvas.bold(&name.to_uppercase(), caption, 9.5, MUTED, Align::Left);
+        let area = Rect::new(x, rect.y + 50.0, width / 2.0 - 8.0, 22.0);
+        canvas.bold(value, area, 15.0, TEXT, Align::Left);
     }
-
-    // Load & Power right-aligned columns
-    let col1 = rect.x + rect.w - 170.0;
-    let col2 = rect.x + rect.w - 94.0;
-    canvas.bold(
-        "LOAD",
-        Rect::new(col1, rect.y + 36.0, 68.0, 14.0),
-        9.5,
-        MUTED,
-        Align::Right,
-    );
-    canvas.mono_bold(
-        &unit.load,
-        Rect::new(col1, rect.y + 52.0, 68.0, 20.0),
-        14.0,
-        TEXT,
-        Align::Right,
-    );
-    canvas.bold(
-        "POWER",
-        Rect::new(col2, rect.y + 36.0, 80.0, 14.0),
-        9.5,
-        MUTED,
-        Align::Right,
-    );
-    canvas.mono_bold(
-        &unit.watts,
-        Rect::new(col2, rect.y + 52.0, 80.0, 20.0),
-        14.0,
-        TEXT,
-        Align::Right,
-    );
-
-    let graph = Rect::new(rect.x + 14.0, rect.y + 92.0, rect.w - 28.0, 90.0);
+    let graph = Rect::new(left, rect.y + 84.0, width, 98.0);
     canvas.fill(graph, 6.0, SURFACE);
     for step in 1..4 {
         let y = graph.y + graph.h * step as f32 / 4.0;
@@ -157,7 +133,7 @@ fn paint_units(canvas: &Canvas, app: &App, colors: (u32, u32)) {
         title: Text::Processor.get(),
         temp: r.cpu.package.or(r.sensor),
         clock: mhz(r.cpu.clock_mhz),
-        load: format!("{}%", r.cpu_load),
+        load: Some(r.cpu_load),
         watts: watts(r.cpu.watts),
         temps: &h.cpu_temp,
         loads: &h.cpu_load,
@@ -169,7 +145,7 @@ fn paint_units(canvas: &Canvas, app: &App, colors: (u32, u32)) {
         title: Text::GraphicsCard.get(),
         temp: gpu.map(|g| g.temp),
         clock: mhz(gpu.and_then(|g| g.clock_mhz)),
-        load: gpu.map_or_else(dash, |g| format!("{}%", g.load)),
+        load: gpu.map(|g| g.load),
         watts: watts(gpu.and_then(|g| g.watts).map(f64::from)),
         temps: &h.gpu_temp,
         loads: &h.gpu_load,
@@ -188,7 +164,7 @@ fn paint_small(canvas: &Canvas, app: &App, colors: (u32, u32)) {
         )
     };
     let big = |canvas: &Canvas, rect: Rect, text: &str| {
-        canvas.mono_bold(
+        canvas.bold(
             text,
             Rect::new(rect.x + 14.0, rect.y + 32.0, rect.w - 28.0, 28.0),
             21.0,
@@ -197,7 +173,7 @@ fn paint_small(canvas: &Canvas, app: &App, colors: (u32, u32)) {
         );
     };
     let tag = |canvas: &Canvas, rect: Rect, text: &str, color: u32| {
-        canvas.mono_bold(
+        canvas.bold(
             text,
             Rect::new(rect.x + rect.w - 90.0, rect.y + 10.0, 76.0, 16.0),
             10.5,
@@ -359,7 +335,7 @@ fn paint_cores(canvas: &Canvas, app: &App, colors: (u32, u32)) {
         canvas.text(note, rect, 12.0, MUTED, Align::Center);
         return;
     }
-    canvas.mono_bold(
+    canvas.bold(
         &format!("{} CORES", cores.len()),
         Rect::new(CORES.x + CORES.w - 114.0, CORES.y + 10.0, 100.0, 16.0),
         10.5,
@@ -371,7 +347,7 @@ fn paint_cores(canvas: &Canvas, app: &App, colors: (u32, u32)) {
     for (i, &temp) in cores.iter().enumerate() {
         let height = area.h * (temp as f32 / 100.0).clamp(0.05, 1.0);
         let column = Rect::new(area.x + slot * i as f32 + 2.5, area.y, slot - 5.0, area.h);
-        canvas.fill(column, 3.0, 0xFF17_1D26);
+        canvas.fill(column, 3.0, BORDER);
         let filled = Rect::new(column.x, area.y + area.h - height, column.w, height);
         let color = if temp >= 85 {
             argb(0xEF4444, 255)
@@ -381,7 +357,7 @@ fn paint_cores(canvas: &Canvas, app: &App, colors: (u32, u32)) {
             argb(colors.1, 225)
         };
         canvas.fill(filled, 3.0, color);
-        canvas.mono(
+        canvas.text(
             &temp.to_string(),
             Rect::new(column.x - 4.0, area.y + area.h + 5.0, column.w + 8.0, 14.0),
             10.0,

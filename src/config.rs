@@ -23,7 +23,7 @@ impl Theme {
     pub fn colors(self) -> (u32, u32) {
         match self {
             Theme::Blue => (0x38BDF8, 0x2563EB),
-            Theme::Fire => (0xFB923C, 0xEF4444),
+            Theme::Fire => (0xF0283C, 0xFF8A3D),
             Theme::Neon => (0xA855F7, 0xEC4899),
             Theme::Green => (0x4ADE80, 0x10B981),
         }

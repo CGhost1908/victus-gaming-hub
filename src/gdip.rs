@@ -254,6 +254,12 @@ impl Canvas {
         });
     }
 
+    /// Moves the origin for everything drawn afterwards.
+    pub fn translate(&self, dx: f32, dy: f32) {
+        // SAFETY: the graphics object lives as long as `self`.
+        unsafe { GdipTranslateWorldTransform(self.0, dx, dy, MatrixOrderPrepend) };
+    }
+
     pub fn dot(&self, center: (f32, f32), radius: f32, color: u32) {
         let rect = Rect::new(
             center.0 - radius,
@@ -265,58 +271,14 @@ impl Canvas {
     }
 
     pub fn text(&self, text: &str, rect: Rect, size: f32, color: u32, align: Align) {
-        self.styled(
-            w!("Segoe UI"),
-            text,
-            rect,
-            (size, Weight::Regular),
-            color,
-            align,
-        );
+        self.styled(text, rect, (size, Weight::Regular), color, align);
     }
 
     pub fn bold(&self, text: &str, rect: Rect, size: f32, color: u32, align: Align) {
-        self.styled(
-            w!("Segoe UI"),
-            text,
-            rect,
-            (size, Weight::Bold),
-            color,
-            align,
-        );
+        self.styled(text, rect, (size, Weight::Bold), color, align);
     }
 
-    pub fn mono(&self, text: &str, rect: Rect, size: f32, color: u32, align: Align) {
-        self.styled(
-            w!("Consolas"),
-            text,
-            rect,
-            (size, Weight::Regular),
-            color,
-            align,
-        );
-    }
-
-    pub fn mono_bold(&self, text: &str, rect: Rect, size: f32, color: u32, align: Align) {
-        self.styled(
-            w!("Consolas"),
-            text,
-            rect,
-            (size, Weight::Bold),
-            color,
-            align,
-        );
-    }
-
-    fn styled(
-        &self,
-        family_name: windows::core::PCWSTR,
-        text: &str,
-        rect: Rect,
-        font: (f32, Weight),
-        color: u32,
-        align: Align,
-    ) {
+    fn styled(&self, text: &str, rect: Rect, font: (f32, Weight), color: u32, align: Align) {
         let (size, weight) = font;
         let style = match weight {
             Weight::Regular => FontStyleRegular,
@@ -325,7 +287,8 @@ impl Canvas {
         let text = HSTRING::from(text);
         unsafe {
             let mut family = std::ptr::null_mut();
-            if GdipCreateFontFamilyFromName(family_name, std::ptr::null_mut(), &mut family) != Ok {
+            if GdipCreateFontFamilyFromName(w!("Segoe UI"), std::ptr::null_mut(), &mut family) != Ok
+            {
                 return;
             }
             let mut font = std::ptr::null_mut();

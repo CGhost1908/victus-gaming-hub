@@ -63,7 +63,7 @@ pub fn error_box(message: &str) {
     }
 }
 
-pub fn tray_icon(theme: Theme) -> HICON {
+fn tray_icon(theme: Theme) -> HICON {
     let png: &[u8] = match theme {
         Theme::Blue => include_bytes!("../assets/icon_blue.png"),
         Theme::Fire => include_bytes!("../assets/icon_fire.png"),
@@ -75,6 +75,21 @@ pub fn tray_icon(theme: Theme) -> HICON {
             .or_else(|_| LoadIconW(None, IDI_APPLICATION))
             .unwrap_or_default()
     }
+}
+
+/// The theme's icon for the window and taskbar, made once and kept.
+pub fn window_icon(theme: Theme) -> HICON {
+    thread_local! {
+        static ICONS: RefCell<Vec<(Theme, HICON)>> = const { RefCell::new(Vec::new()) };
+    }
+    ICONS.with_borrow_mut(|icons| {
+        if let Some(&(_, icon)) = icons.iter().find(|(t, _)| *t == theme) {
+            return icon;
+        }
+        let icon = tray_icon(theme);
+        icons.push((theme, icon));
+        icon
+    })
 }
 
 fn update_tray(action: NOTIFY_ICON_MESSAGE) {
@@ -281,7 +296,7 @@ unsafe extern "system" fn notice_proc(
 pub unsafe fn register_class(name: PCWSTR, proc: WNDPROC) -> Result<HINSTANCE> {
     let instance: HINSTANCE = GetModuleHandleW(None)?.into();
     let icon = LoadIconW(Some(instance), PCWSTR(std::ptr::without_provenance(1)))
-        .unwrap_or_else(|_| tray_icon(Theme::default()));
+        .unwrap_or_else(|_| window_icon(Theme::default()));
     let class = WNDCLASSW {
         style: CS_DBLCLKS,
         lpfnWndProc: proc,

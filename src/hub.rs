@@ -49,7 +49,7 @@ pub fn redraw() {
 }
 
 fn set_window_icon(window: HWND, theme: victushub::config::Theme) {
-    let icon = tray::tray_icon(theme);
+    let icon = tray::window_icon(theme);
     unsafe {
         let _ = SendMessageW(
             window,

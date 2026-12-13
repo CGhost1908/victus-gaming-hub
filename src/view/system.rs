@@ -52,7 +52,7 @@ fn paint_battery(canvas: &Canvas, app: &App) {
     card(canvas, BATTERY, Text::BatteryTitle.get(), accent);
     let percent = r.power.percent;
     let charge = percent.map_or_else(dash, |p| format!("{p}%"));
-    canvas.mono_bold(
+    canvas.bold(
         &charge,
         Rect::new(BATTERY.x + 16.0, BATTERY.y + 38.0, 120.0, 42.0),
         34.0,
