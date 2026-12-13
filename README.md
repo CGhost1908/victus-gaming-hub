@@ -4,6 +4,17 @@ A small Windows tray app in Rust that replaces OMEN Gaming Hub on an HP Victus 1
 (board `8BBE`): performance modes, fan control, keyboard light, graphics mode and
 live sensor readings. No UI framework: plain Win32 and GDI+.
 
+## OMEN key
+
+The app can give the OMEN key its own action (Settings). While OMEN Gaming Hub is
+installed, the key always opens it as well. If you do not want that, uninstall it:
+
+```powershell
+Get-AppxPackage AD2F1837.OMENCommandCenter | Remove-AppxPackage
+```
+
+It can be installed again from the Microsoft Store.
+
 ## Build and run
 
 ```powershell

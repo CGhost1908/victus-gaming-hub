@@ -156,6 +156,7 @@ texts! {
     OmenOpen: "Open hub";
     OmenCycle: "Switch mode";
     OmenNothing: "Do nothing";
+    OmenKeyNote: "While OMEN Gaming Hub is installed, this key always opens it too. Uninstall it if you do not want that.";
     WinKeyLock: "Windows key lock";
     PowerSync: "Sync Windows power mode";
     BatteryEco: "Eco on battery";
