@@ -43,13 +43,32 @@ leaves a small tray process.
 
 Drawn by the app's own painting code with sample data.
 
-| Hardware | Performance |
-| --- | --- |
-| ![Hardware](docs/screenshots/hardware.png) | ![Performance](docs/screenshots/performance.png) |
-| **Keyboard** | **System** |
-| ![Keyboard light](docs/screenshots/keyboard.png) | ![System](docs/screenshots/system.png) |
-| **Settings** | **Side panel settings** |
-| ![Settings](docs/screenshots/settings.png) | ![Side panel settings](docs/screenshots/side-panel-settings.png) |
+<table>
+<tr>
+<th width="50%">Hardware</th>
+<th width="50%">Performance</th>
+</tr>
+<tr>
+<td><img src="docs/screenshots/hardware.png" alt="Hardware"></td>
+<td><img src="docs/screenshots/performance.png" alt="Performance"></td>
+</tr>
+<tr>
+<th width="50%">Keyboard</th>
+<th width="50%">System</th>
+</tr>
+<tr>
+<td><img src="docs/screenshots/keyboard.png" alt="Keyboard light"></td>
+<td><img src="docs/screenshots/system.png" alt="System"></td>
+</tr>
+<tr>
+<th width="50%">Settings</th>
+<th width="50%">Side panel settings</th>
+</tr>
+<tr>
+<td><img src="docs/screenshots/settings.png" alt="Settings"></td>
+<td><img src="docs/screenshots/side-panel-settings.png" alt="Side panel settings"></td>
+</tr>
+</table>
 
 ## Supported laptops
 
