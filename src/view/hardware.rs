@@ -409,7 +409,7 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
     // Left 1: Graphics (routed cleanly above left fan shroud to GPU coldplate)
     let gpu_temp = r.gpu.map_or_else(dash, |g| format!("{}°C", g.temp));
     let gpu_sub = r.gpu.map_or_else(dash, |g| {
-        let w = g.watts.map_or_else(dash, |w| format!("{w} W"));
+        let w = g.watts.map_or_else(dash, |w| format!("{w:.0} W"));
         format!("{}% · {w}", g.load)
     });
     let r_l1 = label_box(true, 1);
