@@ -3,7 +3,7 @@
 use victushub::config::{Switch, Theme};
 use victushub::text::Text;
 
-use super::{BORDER, FAINT, SURFACE, TEXT, Widget, card, row};
+use super::{Art, BORDER, FAINT, SURFACE, TEXT, Widget, card, row};
 use crate::app::App;
 use crate::command::{Command, switch_text, theme_text};
 use crate::gdip::{Align, Canvas, Rect, argb};
@@ -41,16 +41,18 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
     }
 }
 
-pub fn paint(canvas: &Canvas, app: &App) {
+pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
     let accent = app.config.theme.colors().0;
     card(canvas, THEMES, Text::ThemeTitle.get(), accent);
     for (i, theme) in Theme::ALL.into_iter().enumerate() {
         let rect = theme_rect(i);
         let color = theme.colors().0;
         canvas.fill(rect, 8.0, SURFACE);
-        let strip = Rect::new(rect.x + 12.0, rect.y + 12.0, rect.w - 24.0, 32.0);
-        canvas.fill(strip, 6.0, argb(color, 225));
-        let label = Rect::new(rect.x, rect.y + 54.0, rect.w, 24.0);
+        if let Some(logo) = art.logo(theme) {
+            let area = Rect::new(rect.x + (rect.w - 108.0) / 2.0, rect.y + 10.0, 108.0, 54.0);
+            canvas.image(logo, area);
+        }
+        let label = Rect::new(rect.x, rect.y + 66.0, rect.w, 22.0);
         canvas.bold(theme_text(theme).get(), label, 13.0, TEXT, Align::Center);
         let selected = app.config.theme == theme;
         let border = if selected { argb(color, 255) } else { FAINT };

@@ -86,22 +86,37 @@ pub fn hidden(rect: Rect, command: Command) -> Widget {
     }
 }
 
-/// Theme logo: decoded only while the window is open.
+/// The logos of all themes: decoded only while the window is open.
 pub struct Art {
-    pub logo: Option<Image>,
+    logos: [Option<Image>; 4],
+    theme: Theme,
+}
+
+fn logo_png(theme: Theme) -> &'static [u8] {
+    match theme {
+        Theme::Blue => include_bytes!("../../assets/logo_blue.png"),
+        Theme::Fire => include_bytes!("../../assets/logo_fire.png"),
+        Theme::Neon => include_bytes!("../../assets/logo_neon.png"),
+        Theme::Green => include_bytes!("../../assets/logo_green.png"),
+    }
 }
 
 impl Art {
     pub fn load(theme: Theme) -> Art {
-        let logo: &[u8] = match theme {
-            Theme::Blue => include_bytes!("../../assets/logo_blue.png"),
-            Theme::Fire => include_bytes!("../../assets/logo_fire.png"),
-            Theme::Neon => include_bytes!("../../assets/logo_neon.png"),
-            Theme::Green => include_bytes!("../../assets/logo_green.png"),
-        };
         Art {
-            logo: Image::load(logo),
+            logos: Theme::ALL.map(|t| Image::load(logo_png(t))),
+            theme,
         }
+    }
+
+    pub fn logo(&self, theme: Theme) -> Option<&Image> {
+        let index = Theme::ALL.iter().position(|&t| t == theme)?;
+        self.logos[index].as_ref()
+    }
+
+    /// The logo of the theme in use.
+    pub fn current(&self) -> Option<&Image> {
+        self.logo(self.theme)
     }
 }
 
@@ -255,7 +270,7 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
         Screen::Performance => performance::paint(canvas, app),
         Screen::Light => light::paint(canvas, app),
         Screen::System => system::paint(canvas, app),
-        Screen::Settings => settings::paint(canvas, app),
+        Screen::Settings => settings::paint(canvas, app, art),
     }
     for widget in screen_widgets(app) {
         paint_widget(canvas, app, &widget);

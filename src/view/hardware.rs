@@ -24,7 +24,9 @@ const BOX_W: f32 = 148.0;
 const BOX_H: f32 = 72.0;
 const LEFT_X: f32 = 34.0;
 const RIGHT_X: f32 = 798.0;
-const BOX_Y: [f32; 3] = [104.0, 210.0, 316.0];
+/// Rows follow the drawing: chips on top, fans in the middle, the rest below.
+const BOX_Y: [f32; 3] = [90.0, 200.0, 332.0];
+const CHIP_Y: f32 = 126.0;
 
 const PCB_BLUE: u32 = 0xFF0D_2A60;
 const PCB_EDGE: u32 = 0xFF1A_458E;
@@ -51,7 +53,7 @@ fn label_box(left: bool, slot: usize) -> Rect {
 
 /// Fan callout boxes: CPU fan on right (0), GPU fan on left (1).
 fn fan_box(fan: usize) -> Rect {
-    label_box(fan == 1, 0)
+    label_box(fan == 1, 1)
 }
 
 pub fn widgets(app: &App, list: &mut Vec<Widget>) {
@@ -386,9 +388,8 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
         })
     };
 
-    // Left 0: GPU Fan (index 1)
     let gpu_rpm = rpm_of(1);
-    let r_l0 = label_box(true, 0);
+    let r_l0 = label_box(true, 1);
     paint_callout(
         canvas,
         &Callout {
@@ -399,20 +400,19 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
             points: &[
                 (r_l0.x + r_l0.w, r_l0.y + r_l0.h / 2.0),
                 (204.0, r_l0.y + r_l0.h / 2.0),
-                (FANS[1].0 - 28.0, FANS[1].1 - 24.0),
+                (FANS[1].0 - 28.0, FANS[1].1 + 24.0),
             ],
             selected: app.selected_fan == 1,
         },
         accent,
     );
 
-    // Left 1: Graphics (routed cleanly above left fan shroud to GPU coldplate)
     let gpu_temp = r.gpu.map_or_else(dash, |g| format!("{}°C", g.temp));
     let gpu_sub = r.gpu.map_or_else(dash, |g| {
         let w = g.watts.map_or_else(dash, |w| format!("{w:.0} W"));
         format!("{}% · {w}", g.load)
     });
-    let r_l1 = label_box(true, 1);
+    let r_l1 = label_box(true, 0);
     paint_callout(
         canvas,
         &Callout {
@@ -420,18 +420,12 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
             title: Text::GraphicsCard.get(),
             value: &gpu_temp,
             sub: &gpu_sub,
-            points: &[
-                (r_l1.x + r_l1.w, r_l1.y + r_l1.h / 2.0),
-                (210.0, r_l1.y + r_l1.h / 2.0),
-                (210.0, 126.0),
-                (394.0, 126.0),
-            ],
+            points: &[(r_l1.x + r_l1.w, r_l1.y + r_l1.h / 2.0), (394.0, CHIP_Y)],
             selected: false,
         },
         accent,
     );
 
-    // Left 2: Battery
     let bat = r.power.percent.map_or_else(dash, |p| format!("{p}%"));
     let bat_sub = r.battery.rate.map_or_else(
         || {
@@ -455,17 +449,15 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
             sub: &bat_sub,
             points: &[
                 (r_l2.x + r_l2.w, r_l2.y + r_l2.h / 2.0),
-                (214.0, r_l2.y + r_l2.h / 2.0),
-                (252.0, 352.0),
+                (252.0, r_l2.y + r_l2.h / 2.0),
             ],
             selected: false,
         },
         accent,
     );
 
-    // Right 0: CPU Fan (index 0)
     let cpu_rpm = rpm_of(0);
-    let r_r0 = label_box(false, 0);
+    let r_r0 = label_box(false, 1);
     paint_callout(
         canvas,
         &Callout {
@@ -476,14 +468,13 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
             points: &[
                 (r_r0.x, r_r0.y + r_r0.h / 2.0),
                 (776.0, r_r0.y + r_r0.h / 2.0),
-                (FANS[0].0 + 28.0, FANS[0].1 - 24.0),
+                (FANS[0].0 + 28.0, FANS[0].1 + 24.0),
             ],
             selected: app.selected_fan == 0,
         },
         accent,
     );
 
-    // Right 1: Processor (routed around the CPU fan shroud)
     let cpu_temp = r
         .cpu
         .package
@@ -494,7 +485,7 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
         r.cpu_load,
         r.cpu.watts.map_or_else(dash, |w| format!("{w:.0} W"))
     );
-    let r_r1 = label_box(false, 1);
+    let r_r1 = label_box(false, 0);
     paint_callout(
         canvas,
         &Callout {
@@ -502,18 +493,12 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
             title: Text::Processor.get(),
             value: &cpu_temp,
             sub: &cpu_sub,
-            points: &[
-                (r_r1.x, r_r1.y + r_r1.h / 2.0),
-                (762.0, r_r1.y + r_r1.h / 2.0),
-                (762.0, 124.0),
-                (578.0, 124.0),
-            ],
+            points: &[(r_r1.x, r_r1.y + r_r1.h / 2.0), (586.0, CHIP_Y)],
             selected: false,
         },
         accent,
     );
 
-    // Right 2: Memory (routed cleanly below SSD to bottom of centered RAM)
     let (used, total) = r.memory;
     let r_r2 = label_box(false, 2);
     paint_callout(
@@ -525,8 +510,10 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
             sub: &format!("/ {:.1} GB", gib(total)),
             points: &[
                 (r_r2.x, r_r2.y + r_r2.h / 2.0),
-                (574.0, r_r2.y + r_r2.h / 2.0),
-                (538.0, 260.0),
+                (766.0, r_r2.y + r_r2.h / 2.0),
+                (766.0, 312.0),
+                (560.0, 312.0),
+                (538.0, 262.0),
             ],
             selected: false,
         },

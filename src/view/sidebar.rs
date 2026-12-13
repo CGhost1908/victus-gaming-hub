@@ -141,7 +141,7 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
     let accent = app.config.theme.colors().0;
     let back = Rect::new(0.0, 0.0, SIDEBAR_W, HEIGHT as f32);
     canvas.fill(back, 0.0, SIDEBAR);
-    if let Some(logo) = &art.logo {
+    if let Some(logo) = art.current() {
         canvas.image(logo, Rect::new(16.0, 26.0, 52.0, 26.0));
     }
     let title = Rect::new(76.0, 20.0, 118.0, 20.0);
