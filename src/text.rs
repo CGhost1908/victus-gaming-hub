@@ -92,7 +92,7 @@ texts! {
     OnBattery: "On battery";
     Quick: "QUICK SETTINGS";
     ChassisSensor: "Chassis sensor";
-    DiskFree: "Disk C: free";
+    DiskUsed: "Disk C: used";
     GraphicsMode: "Graphics mode";
     Hybrid: "Hybrid";
     Discrete: "Discrete (NVIDIA)";

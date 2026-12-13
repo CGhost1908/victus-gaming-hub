@@ -276,9 +276,11 @@ fn paint_quick(canvas: &Canvas, app: &App, colors: (u32, u32)) {
                 .map_or_else(dash, |(u, t)| format!("{:.1} / {:.1} GB", gib(u), gib(t))),
         ),
         (
-            Text::DiskFree.get(),
-            r.disk
-                .map_or_else(dash, |(f, t)| format!("{:.0} / {:.0} GB", gib(f), gib(t))),
+            Text::DiskUsed.get(),
+            r.disk.map_or_else(dash, |(free, total)| {
+                let used = total.saturating_sub(free);
+                format!("{:.0} / {:.0} GB", gib(used), gib(total))
+            }),
         ),
         (
             Text::GraphicsMode.get(),
