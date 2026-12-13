@@ -43,7 +43,14 @@ if ($Remove) {
     Stop-Hub
     Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
     Remove-Item $shortcut -Force -ErrorAction SilentlyContinue
-    if (Test-Path $target) { Remove-Item $target -Recurse -Force }
+    # A just stopped app, a scanner or an open window can hold the folder briefly.
+    for ($try = 0; $try -lt 10 -and (Test-Path $target); $try++) {
+        Start-Sleep -Milliseconds 500
+        Remove-Item $target -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path $target) {
+        Write-Warning "$target is in use. It can be deleted after a restart."
+    }
     Write-Host "Removed. Your settings are still in $env:APPDATA\VictusHub."
     return
 }
