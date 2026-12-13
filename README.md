@@ -106,6 +106,11 @@ Only if you no longer want **this** app. This does not touch OMEN Gaming Hub.
 
 Settings stay in `%APPDATA%\VictusHub`.
 
+## Credits
+
+Logo design: [u/realdro_](https://www.reddit.com/user/realdro_) and
+[u/AceSepacio95](https://www.reddit.com/user/AceSepacio95) on Reddit.
+
 ## License
 
 [MIT](LICENSE), except the PawnIO module below.

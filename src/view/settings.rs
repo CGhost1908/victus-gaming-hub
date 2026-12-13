@@ -84,6 +84,8 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
 pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
     let accent = app.config.theme.colors().0;
     card(canvas, THEMES, Text::ThemeTitle.get(), accent);
+    let credit = Rect::new(THEMES.x + 200.0, THEMES.y + 10.0, THEMES.w - 214.0, 16.0);
+    canvas.text(Text::LogoCredit.get(), credit, 11.0, MUTED, Align::Right);
     for (i, theme) in Theme::ALL.into_iter().enumerate() {
         let rect = theme_rect(i);
         let color = theme.colors().0;

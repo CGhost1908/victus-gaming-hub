@@ -146,6 +146,7 @@ texts! {
     Unknown: "Unknown";
     // Settings
     ThemeTitle: "THEME";
+    LogoCredit: "Logo design credit: u/realdro_ and u/AceSepacio95 on Reddit";
     ThemeBlue: "Ice blue";
     ThemeFire: "Fire";
     ThemeNeon: "Neon";
