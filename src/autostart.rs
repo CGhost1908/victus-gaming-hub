@@ -13,7 +13,7 @@ const TASK_NAME: &str = "VictusHub";
 const EXE_NAME: &str = "victushub.exe";
 
 /// Where the auto-started copy lives: a folder only administrators can write.
-fn installed_exe() -> PathBuf {
+pub fn installed_exe() -> PathBuf {
     std::env::var_os("ProgramFiles")
         .map_or_else(|| PathBuf::from(r"C:\Program Files"), PathBuf::from)
         .join(TASK_NAME)
@@ -54,6 +54,18 @@ pub fn disable() -> Result<()> {
     let (_, folder) = root()?;
     // SAFETY: the name outlives the call.
     unsafe { folder.DeleteTask(&BSTR::from(TASK_NAME), 0) }
+}
+
+/// Runs the logon task now, so the app starts as it would after a restart.
+pub fn start() -> Result<()> {
+    let (_, folder) = root()?;
+    // SAFETY: the name outlives the call; the empty variant passes no arguments.
+    unsafe {
+        folder
+            .GetTask(&BSTR::from(TASK_NAME))?
+            .Run(&VARIANT::default())?;
+    }
+    Ok(())
 }
 
 pub fn enable() -> Result<()> {

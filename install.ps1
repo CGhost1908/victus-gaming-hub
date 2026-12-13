@@ -43,6 +43,7 @@ if ($Remove) {
     Stop-Hub
     Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
     Remove-Item $shortcut -Force -ErrorAction SilentlyContinue
+    Remove-Item 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\VictusGamingHub' -ErrorAction SilentlyContinue
     # A just stopped app, a scanner or an open window can hold the folder briefly.
     for ($try = 0; $try -lt 10 -and (Test-Path $target); $try++) {
         Start-Sleep -Milliseconds 500
