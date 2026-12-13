@@ -265,7 +265,7 @@ impl App {
                 }
             }
             // The tray registers or releases the hotkey.
-            Switch::Overlay | Switch::Hud => {}
+            Switch::Overlay | Switch::Hud | Switch::KeepInTray => {}
             Switch::PowerSync => {
                 if on && let Some(mode) = self.effective_mode() {
                     system_hooks::sync_power_mode(mode);

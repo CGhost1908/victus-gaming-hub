@@ -82,22 +82,16 @@ unsafe fn show() -> Result<()> {
     Ok(())
 }
 
-/// Moves the bar to the top right of the foreground window's monitor and back
+/// Keeps the bar at the top right of the main display and
 /// above windows that have since claimed the top.
 unsafe fn place(window: HWND) {
     // The panel covers this corner; do not climb over it.
     if overlay::is_open() {
         return;
     }
-    let monitor = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY);
-    let mut info = MONITORINFO {
-        cbSize: size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    if !GetMonitorInfoW(monitor, &mut info).as_bool() {
+    let Some(area) = hub::primary_area() else {
         return;
-    }
-    let area = info.rcMonitor;
+    };
     let size = (area.right - area.left, area.bottom - area.top);
     let scale = fit_scale(GetDpiForWindow(window), size, (bar::WIDTH, bar::HEIGHT));
     let width = (bar::WIDTH as f32 * scale).round() as i32;

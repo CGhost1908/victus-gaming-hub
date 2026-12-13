@@ -95,6 +95,7 @@ pub fn switch_text(switch: Switch) -> Text {
         Switch::BatteryLightOff => Text::BatteryLight,
         Switch::Overlay => Text::OverlaySwitch,
         Switch::Hud => Text::HudSwitch,
+        Switch::KeepInTray => Text::TraySwitch,
     }
 }
 

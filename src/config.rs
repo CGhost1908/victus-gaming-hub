@@ -55,16 +55,19 @@ pub enum Switch {
     Overlay,
     /// The performance bar in the top corner.
     Hud,
+    /// Closing the window leaves the app running in the tray.
+    KeepInTray,
 }
 
 impl Switch {
-    pub const ALL: [Switch; 6] = [
+    pub const ALL: [Switch; 7] = [
         Switch::WinKeyLock,
         Switch::PowerSync,
         Switch::BatteryEco,
         Switch::BatteryLightOff,
         Switch::Overlay,
         Switch::Hud,
+        Switch::KeepInTray,
     ];
 
     fn key(self) -> &'static str {
@@ -75,6 +78,7 @@ impl Switch {
             Switch::BatteryLightOff => "battery_light_off",
             Switch::Overlay => "overlay",
             Switch::Hud => "hud",
+            Switch::KeepInTray => "keep_in_tray",
         }
     }
 
@@ -132,7 +136,7 @@ impl Default for Config {
             fan: FanControl::default(),
             curve: Curve::default(),
             manual: [30, 30],
-            switches: Switch::PowerSync.bit() | Switch::Overlay.bit(),
+            switches: Switch::PowerSync.bit() | Switch::Overlay.bit() | Switch::KeepInTray.bit(),
             omen_key: OmenKey::default(),
         }
     }

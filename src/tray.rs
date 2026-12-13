@@ -202,6 +202,12 @@ pub fn open_hub() {
     }
 }
 
+/// Ends the app.
+pub fn exit() {
+    // SAFETY: the main window belongs to this thread. Fails only if it is gone.
+    let _ = unsafe { DestroyWindow(MAIN.get()) };
+}
+
 fn menu_command(choice: usize) {
     match choice {
         MENU_ECO => execute_with_notice(Command::Mode(Mode::Eco)),
@@ -228,10 +234,7 @@ fn menu_command(choice: usize) {
                 error_box(&error.to_string());
             }
         }
-        MENU_EXIT => unsafe {
-            // Fails only if the window is already gone.
-            let _ = DestroyWindow(MAIN.get());
-        },
+        MENU_EXIT => exit(),
         _ => {}
     }
 }
@@ -333,6 +336,10 @@ unsafe extern "system" fn main_proc(
             with_app(|app| app.shutdown());
         }
         WM_DESTROY => {
+            // Free every window now; this also ends the frame trace.
+            overlay::destroy();
+            hub::destroy();
+            let _ = hud::sync(false);
             with_app(|app| app.shutdown());
             let data = NOTIFYICONDATAW {
                 cbSize: size_of::<NOTIFYICONDATAW>() as u32,
@@ -492,6 +499,9 @@ pub fn run(open_window: bool) -> Result<()> {
             let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
         }
+        // Dropped here, while all threads still run: releasing the BIOS link
+        // during process teardown hangs the exit.
+        APP.set(None);
         Ok(())
     }
 }

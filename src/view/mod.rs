@@ -387,8 +387,10 @@ fn paint_widget(canvas: &Canvas, app: &App, widget: &Widget) {
         }
         Style::Close => {
             let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
-            canvas.line((x - 6.0, y - 6.0), (x + 6.0, y + 6.0), MUTED, 1.8);
-            canvas.line((x - 6.0, y + 6.0), (x + 6.0, y - 6.0), MUTED, 1.8);
+            canvas.fill(r, r.h / 2.0, BUTTON);
+            canvas.outline(r, r.h / 2.0, FAINT, 1.0);
+            canvas.line((x - 4.5, y - 4.5), (x + 4.5, y + 4.5), TEXT, 1.7);
+            canvas.line((x - 4.5, y + 4.5), (x + 4.5, y - 4.5), TEXT, 1.7);
         }
         Style::Hidden => {}
     }
@@ -418,5 +420,5 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
         canvas.text(&app.message, MESSAGE, 11.5, MUTED, Align::Center);
     }
     canvas.translate(-ORIGIN.0, -ORIGIN.1);
-    titlebar::paint(canvas, None);
+    titlebar::paint(canvas, None, app.config.theme.colors().0);
 }

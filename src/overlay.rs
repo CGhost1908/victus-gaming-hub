@@ -1,4 +1,4 @@
-//! The overlay window: a panel on the right edge of the monitor in use. It
+//! The overlay window: a panel on the right edge of the main display. It
 //! exists only while shown and closes when it loses focus.
 
 use std::cell::{Cell, RefCell};
@@ -38,6 +38,15 @@ thread_local! {
     static PENDING: Cell<Option<LPARAM>> = const { Cell::new(None) };
 }
 
+/// Removes the window at once, freeing what it holds.
+pub fn destroy() {
+    let window = WINDOW.get();
+    if !window.is_invalid() {
+        // SAFETY: the window belongs to this thread. Fails only if it is gone.
+        let _ = unsafe { DestroyWindow(window) };
+    }
+}
+
 pub fn redraw() {
     let window = WINDOW.get();
     if !window.is_invalid() {
@@ -69,16 +78,7 @@ pub fn toggle() -> Result<()> {
 }
 
 unsafe fn show() -> Result<()> {
-    // The monitor of whatever the user is doing right now.
-    let monitor = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY);
-    let mut info = MONITORINFO {
-        cbSize: size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    if !GetMonitorInfoW(monitor, &mut info).as_bool() {
-        return Err(windows::core::Error::from_thread());
-    }
-    let area = info.rcMonitor;
+    let area = hub::primary_area().ok_or_else(windows::core::Error::from_thread)?;
     let session = Session::start().ok_or_else(windows::core::Error::from_thread)?;
     let theme = with_app(|app| app.config.theme).unwrap_or_default();
     RESOURCES.set(Some(Resources {

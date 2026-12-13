@@ -15,6 +15,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, Result, w};
 
+use victushub::config::Switch;
 use victushub::layout::fit_scale;
 use victushub::text::Text;
 
@@ -48,6 +49,15 @@ thread_local! {
     static SAMPLER: RefCell<Option<Sampler>> = const { RefCell::new(None) };
     static PENDING: Cell<Option<LPARAM>> = const { Cell::new(None) };
     static HOVER: Cell<Option<Caption>> = const { Cell::new(None) };
+}
+
+/// Removes the window at once, freeing what it holds.
+pub fn destroy() {
+    let window = WINDOW.get();
+    if !window.is_invalid() {
+        // SAFETY: the window belongs to this thread. Fails only if it is gone.
+        let _ = unsafe { DestroyWindow(window) };
+    }
 }
 
 pub fn redraw() {
@@ -246,9 +256,11 @@ unsafe fn paint(window: HWND) {
     paint_buffered(window, view::WIDTH, |canvas| {
         RESOURCES.with_borrow(|resources| {
             let resources = resources.as_ref()?;
-            with_app(|app| view::paint(canvas, app, &resources.art))?;
-            titlebar::paint(canvas, HOVER.get());
-            Some(())
+            with_app(|app| {
+                view::paint(canvas, app, &resources.art);
+                let accent = app.config.theme.colors().0;
+                titlebar::paint(canvas, HOVER.get(), accent);
+            })
         })
     });
 }
@@ -301,6 +313,21 @@ fn press(window: HWND, button: Caption) {
         Caption::Close => unsafe {
             let _ = PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0));
         },
+    }
+}
+
+/// The bounds of the main display; the overlays stay there.
+pub fn primary_area() -> Option<RECT> {
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: the structure states its size. The origin is on the main display.
+    unsafe {
+        let monitor = MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY);
+        GetMonitorInfoW(monitor, &mut info)
+            .as_bool()
+            .then_some(info.rcMonitor)
     }
 }
 
@@ -407,6 +434,11 @@ unsafe extern "system" fn window_proc(
                 with_app(App::commit_curve);
                 redraw();
             }
+        }
+        // Without the tray setting, closing the window ends the app.
+        WM_CLOSE if with_app(|app| app.config.is_on(Switch::KeepInTray)) == Some(false) => {
+            let _ = DestroyWindow(window);
+            tray::exit();
         }
         WM_DESTROY => {
             WINDOW.set(HWND::default());
