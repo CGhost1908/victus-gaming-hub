@@ -4,7 +4,7 @@
 use victushub::protocol::Mode;
 use victushub::text::Text;
 
-use super::{BUTTON, FAINT, Icon, MUTED, TEXT, WIDTH, Widget, hidden, icons};
+use super::{BUTTON, CARD, FAINT, Icon, MUTED, TEXT, WIDTH, Widget, hidden, icons};
 use crate::app::App;
 use crate::command::{Command, mode_text};
 use crate::gdip::{Align, Canvas, Rect, argb};
@@ -12,7 +12,7 @@ use crate::gdip::{Align, Canvas, Rect, argb};
 /// Each mode with its line of explanation and the colour it lights up in.
 const MODES: [(Mode, Text, u32); 3] = [
     (Mode::Eco, Text::EcoNote, 0x4ADE80),
-    (Mode::Balanced, Text::BalancedNote, 0x38BDF8),
+    (Mode::Balanced, Text::BalancedNote, 0xFF8A3D),
     (Mode::Performance, Text::PerformanceNote, 0xF0283C),
 ];
 const TILE_W: f32 = 300.0;
@@ -41,6 +41,8 @@ pub fn mode_at(x: f32, y: f32) -> Option<Mode> {
 }
 
 pub fn paint(canvas: &Canvas, app: &App) {
+    // As dark as the cards and sidebar that fill the other screens.
+    canvas.clear(CARD);
     let question = Rect::new(0.0, 132.0, WIDTH as f32, 34.0);
     canvas.bold(
         Text::WelcomeQuestion.get(),
