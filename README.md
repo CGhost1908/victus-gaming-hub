@@ -104,6 +104,10 @@ Pushing a tag such as `v0.1.0` builds and publishes a release.
 Hardware notes: the keyboard is single-zone (one colour for all keys), fans are
 set in steps of 100 RPM, and a graphics mode switch needs a restart.
 
+## License
+
+[MIT](LICENSE), except the PawnIO module below.
+
 ## Third party
 
 `assets/IntelMSR.bin` is from [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules),
