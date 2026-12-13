@@ -23,6 +23,8 @@ pub enum Icon {
     Discrete,
     Swap,
     Off,
+    /// A speech bubble.
+    Feedback,
     Fps,
     Ram,
     /// Performance bar size, 1 to 3.
@@ -150,6 +152,10 @@ pub fn draw(canvas: &Canvas, icon: Icon, (x, y): (f32, f32), color: u32) {
         Icon::Off => {
             ring(7.0, 0.0, 360.0);
             path(&[(-5.0, 5.0), (5.0, -5.0)]);
+        }
+        Icon::Feedback => {
+            canvas.outline(Rect::new(x - 8.0, y - 7.0, 16.0, 11.0), 2.5, color, WIDTH);
+            path(&[(-3.0, 4.0), (-5.0, 8.0), (1.0, 4.0)]);
         }
         // A dial with its needle.
         Icon::Fps => {

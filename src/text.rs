@@ -146,6 +146,9 @@ texts! {
     Unknown: "Unknown";
     // Settings
     ThemeTitle: "THEME";
+    Feedback: "Send feedback";
+    FeedbackNote: "Opens a GitHub issue with your laptop's details filled in. You see it before sending; the app sends nothing.";
+    FeedbackOpened: "Report opened in your browser";
     LogoCredit: "Logo design credit: u/realdro_ and u/AceSepacio95 on Reddit";
     ThemeBlue: "Ice blue";
     ThemeFire: "Fire";

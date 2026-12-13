@@ -68,6 +68,8 @@ pub enum Command {
     /// Handled by the overlay window itself.
     OpenApp,
     CloseOverlay,
+    /// Open the filled-in device report in the browser.
+    Feedback,
 }
 
 pub fn mode_text(mode: Mode) -> Text {

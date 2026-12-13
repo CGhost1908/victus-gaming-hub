@@ -15,6 +15,7 @@ use crate::autostart;
 use crate::bios::Bios;
 pub use crate::command::{Command, Screen};
 use crate::command::{fan_text, mode_text, switch_text, theme_text};
+use crate::feedback::{self, Found};
 use crate::monitor::CurveSensors;
 use crate::readings::Snapshot;
 use crate::sensors;
@@ -250,6 +251,18 @@ impl App {
                 String::new()
             }
             Command::OpenApp | Command::CloseOverlay => String::new(),
+            Command::Feedback => {
+                let found = Found {
+                    info: &self.monitor.info,
+                    readings: &self.monitor.readings,
+                    keyboard_color: self.color.is_some(),
+                    backlight: self.backlight.is_some(),
+                    graphics: self.graphics.is_some(),
+                };
+                let folder = self.path.parent().unwrap_or(&self.path);
+                feedback::open(&found, folder)?;
+                Text::FeedbackOpened.get().into()
+            }
             Command::OmenKey(omen_key) => {
                 self.config = Config {
                     omen_key,

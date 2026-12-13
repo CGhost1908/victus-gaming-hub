@@ -29,6 +29,7 @@ impl Monitor {
             cpu: text(r"\CentralProcessor\0", "ProcessorNameString"),
             gpu: String::new(),
             bios: text(r"\BIOS", "BIOSVersion"),
+            board: text(r"\BIOS", "BaseBoardProduct"),
         };
         let battery = Battery {
             rate: None,

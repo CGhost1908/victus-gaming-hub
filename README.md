@@ -22,11 +22,22 @@ no network connections.
 
 ## Resource use
 
-![About 3 MB of RAM and 0.1 % CPU while in the tray](docs/usage.png)
+![Memory and CPU of Victus Gaming Hub compared with OMEN Gaming Hub](docs/usage.png)
+
+| | Victus Gaming Hub | OMEN Gaming Hub |
+| --- | --- | --- |
+| Window open | 13 MB, 0.14 % CPU | 483 MB, 1.72 % CPU |
+| In the background | 3.0 MB, 0.08 % CPU | 228 MB, 2.17 % CPU |
+| With the performance bar | 3.2 MB, 0.13 % CPU | not measured |
+
+Measured once on a Victus 16-r0xxx (i5-13500H): memory is the private working
+set, as in Task Manager, summed over each app's processes; CPU is the share of
+all 16 threads over 30 seconds. OMEN Gaming Hub offers much more (game library,
+store, AI tuning, network booster), so this is the cost of each app, not a like
+for like test.
 
 The window only exists while it is open; closing it hands its memory back and
-leaves a small tray process. The figures are what Task Manager shows as
-"Memory" (private working set).
+leaves a small tray process.
 
 ## Screenshots
 
@@ -40,21 +51,20 @@ Drawn by the app's own painting code with sample data.
 | **Settings** | **Side panel settings** |
 | ![Settings](docs/screenshots/settings.png) | ![Side panel settings](docs/screenshots/side-panel-settings.png) |
 
-Over the game, the performance bar (Alt + C) and the side panel (Alt + X):
-
-![Performance bar](docs/screenshots/performance-bar.png)
-
-<img src="docs/screenshots/side-panel.png" alt="Side panel" width="300">
-
 ## Supported laptops
 
-Tested on **one** machine: HP Victus 16-r0xxx, board `8BBE` (i5-13500H,
-RTX 4060 Laptop). Other HP Victus and OMEN models use similar BIOS commands but
-have **not** been tried; use it on them at your own risk. To see your board:
+Built for the HP Victus and it should work on most models, which share the same
+BIOS commands. Confirmed so far:
 
-```powershell
-(Get-CimInstance Win32_BaseBoard).Product
-```
+| Model | Board |
+| --- | --- |
+| Victus 16-r0xxx (i5-13500H, RTX 4060) | `8BBE` |
+
+**Tried it on another one? Please tell us.** Settings → **Send feedback** opens a
+GitHub issue with your laptop's details already filled in: model, board, BIOS,
+CPU, GPU and which features were detected. No serial number or user name. You
+see the whole text before submitting, and the app itself sends nothing. We add
+confirmed models to this list.
 
 ## Install
 
@@ -147,3 +157,5 @@ Logo design: [u/realdro_](https://www.reddit.com/user/realdro_) and
 LGPL-2.1 (`assets/PawnIO-Modules-COPYING.txt`).
 
 Not affiliated with or endorsed by HP. HP, Victus and OMEN are trademarks of HP.
+The OMEN Gaming Hub logo is HP's and is shown only to identify it in the
+comparison above; it is not covered by this project's license.

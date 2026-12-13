@@ -12,6 +12,7 @@ const THEMES: Rect = Rect::new(18.0, 66.0, 944.0, 136.0);
 const OMEN: Rect = Rect::new(18.0, 212.0, 944.0, 104.0);
 const SWITCHES: Rect = Rect::new(18.0, 326.0, 944.0, 144.0);
 const KEYS: Rect = Rect::new(18.0, 480.0, 944.0, 98.0);
+const FEEDBACK: Rect = Rect::new(18.0, 590.0, 220.0, 38.0);
 
 fn theme_rect(i: usize) -> Rect {
     let w = (THEMES.w - 28.0 - 36.0) / 4.0;
@@ -47,6 +48,8 @@ fn omen_rect(i: usize) -> Rect {
 }
 
 pub fn widgets(app: &App, list: &mut Vec<Widget>) {
+    let feedback = button(FEEDBACK, Command::Feedback, Text::Feedback.get(), false);
+    list.push(feedback.with_icon(Icon::Feedback));
     for (i, action) in OmenKey::ALL.into_iter().enumerate() {
         let button = button(
             omen_rect(i),
@@ -112,6 +115,13 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
         canvas.bold(label.get(), title, 13.0, TEXT, Align::Left);
     }
 
+    let note = Rect::new(
+        FEEDBACK.x + FEEDBACK.w + 14.0,
+        FEEDBACK.y,
+        700.0,
+        FEEDBACK.h,
+    );
+    canvas.text(Text::FeedbackNote.get(), note, 11.5, MUTED, Align::Left);
     card(canvas, KEYS, Text::Hotkeys.get(), accent);
     let keys = [
         (Text::Eco, "Ctrl + Alt + F9"),

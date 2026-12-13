@@ -75,6 +75,8 @@ pub struct Info {
     pub cpu: String,
     pub gpu: String,
     pub bios: String,
+    /// Product code of the mainboard, such as 8BBE.
+    pub board: String,
 }
 
 /// One sample, handed from the sampling thread to the window.

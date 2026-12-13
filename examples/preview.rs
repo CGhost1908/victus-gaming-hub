@@ -94,6 +94,7 @@ fn sample(theme: Theme, screen: Screen) -> app::App {
             },
             history,
             info: Info {
+                board: "8BBE".into(),
                 model: "Victus by HP Gaming Laptop 16-r0xxx".into(),
                 cpu: "13th Gen Intel(R) Core(TM) i5-13500H".into(),
                 gpu: "NVIDIA GeForce RTX 4060 Laptop GPU".into(),

@@ -7,6 +7,7 @@ mod app;
 mod autostart;
 mod bios;
 mod command;
+mod feedback;
 mod fps;
 mod gdip;
 mod hub;

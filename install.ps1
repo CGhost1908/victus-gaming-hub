@@ -48,11 +48,12 @@ if ($Remove) {
     return
 }
 
-# Fan and power commands were only tried on one board.
+# Say so when this board has not been confirmed, and ask before going on.
 $board = (Get-CimInstance Win32_BaseBoard).Product
 if ($board -ne '8BBE') {
-    Write-Warning "Tested only on the HP Victus 16 with board 8BBE; this is '$board'."
-    if ((Read-Host 'Install anyway? [y/N]') -ne 'y') { return }
+    Write-Host "Board '$board' is not on the confirmed list yet. Most Victus models should work;"
+    Write-Host 'please tell us how it goes with Settings > Send feedback.'
+    if ((Read-Host 'Continue? [Y/n]') -eq 'n') { return }
 }
 
 # Program Files: an auto-started elevated exe must not sit in a user-writable folder.
