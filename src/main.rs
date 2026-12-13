@@ -12,7 +12,6 @@ mod fps;
 mod gdip;
 mod hub;
 mod hud;
-#[cfg(not(feature = "store"))]
 mod install;
 mod layered;
 mod monitor;
@@ -28,8 +27,6 @@ mod view;
 
 fn main() {
     let given = |flag: &str| std::env::args().any(|arg| arg == flag);
-    // The Store installs and removes its package itself.
-    #[cfg(not(feature = "store"))]
     if given("--install") || given("--uninstall") {
         let done = if given("--install") {
             install::install()

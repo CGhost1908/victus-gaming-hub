@@ -2,9 +2,7 @@
 
 The Store signs it. Without --publisher the package is an unsigned test build,
 installable with `Add-AppxPackage -AllowUnsigned` from an elevated shell.
-Run from the project root:
-    cargo build --release --features store --target-dir target/store
-    python tools/make_msix.py
+Run from the project root: python tools/make_msix.py
 """
 
 import argparse
@@ -13,7 +11,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from make_assets import THEMES, hexagon
+from make_assets import THEMES, icon
 
 ROOT = Path(__file__).resolve().parent.parent
 # Windows accepts an unsigned package only from a publisher carrying this OID.
@@ -37,9 +35,9 @@ def version() -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--exe", default="target/store/release/victushub.exe")
+    parser.add_argument("--exe", default="target/release/victushub.exe")
     parser.add_argument("--name", default="CGhost1908.HubTest")
-    parser.add_argument("--title", default="Amber Gaming Hub")
+    parser.add_argument("--title", default="Hub Test")
     parser.add_argument("--publisher", default=TEST_PUBLISHER)
     args = parser.parse_args()
 
@@ -48,7 +46,7 @@ def main() -> None:
     (layout / "Assets").mkdir(parents=True)
     shutil.copy(ROOT / args.exe, layout / "victushub.exe")
     for name, size in LOGOS.items():
-        hexagon(size, THEMES["fire"]).save(layout / "Assets" / f"{name}.png", optimize=True)
+        icon(size, THEMES["fire"]).save(layout / "Assets" / f"{name}.png", optimize=True)
 
     manifest = (ROOT / "msix" / "AppxManifest.xml").read_text(encoding="utf-8")
     values = {"NAME": args.name, "PUBLISHER": args.publisher, "TITLE": args.title, "VERSION": version()}

@@ -17,7 +17,6 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
-use victushub::brand;
 use victushub::config::{FanControl, OmenKey, Switch, Theme, next_mode};
 use victushub::protocol::Mode;
 use victushub::text::{Text, fill};
@@ -70,7 +69,7 @@ pub fn error_box(message: &str) {
         MessageBoxW(
             None,
             &HSTRING::from(message),
-            &HSTRING::from(brand::NAME),
+            w!("Victus Gaming Hub"),
             MB_ICONERROR,
         );
     }
@@ -78,10 +77,10 @@ pub fn error_box(message: &str) {
 
 fn tray_icon(theme: Theme) -> HICON {
     let png: &[u8] = match theme {
-        Theme::Blue => include_bytes!(concat!(env!("BRAND_ASSETS"), "/icon_blue.png")),
-        Theme::Fire => include_bytes!(concat!(env!("BRAND_ASSETS"), "/icon_fire.png")),
-        Theme::Neon => include_bytes!(concat!(env!("BRAND_ASSETS"), "/icon_neon.png")),
-        Theme::Green => include_bytes!(concat!(env!("BRAND_ASSETS"), "/icon_green.png")),
+        Theme::Blue => include_bytes!("../assets/icon_blue.png"),
+        Theme::Fire => include_bytes!("../assets/icon_fire.png"),
+        Theme::Neon => include_bytes!("../assets/icon_neon.png"),
+        Theme::Green => include_bytes!("../assets/icon_green.png"),
     };
     unsafe {
         CreateIconFromResourceEx(png, true, 0x0003_0000, 32, 32, LR_DEFAULTCOLOR)
@@ -125,7 +124,7 @@ fn update_tray() {
         FanControl::Manual => Text::TipManual.get(),
     };
     let mode = mode.map_or(Text::NoMode, mode_text).get();
-    let tip = format!("{}: {mode}{fan}", brand::NAME);
+    let tip = format!("Victus Gaming Hub: {mode}{fan}");
     let mut data = NOTIFYICONDATAW {
         cbSize: size_of::<NOTIFYICONDATAW>() as u32,
         hWnd: MAIN.get(),

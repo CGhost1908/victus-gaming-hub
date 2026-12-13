@@ -1,7 +1,6 @@
 //! Left navigation in the manner of OMEN Gaming Hub: icon and capital label per
 //! screen, an accent strip on the active one, live status at the bottom.
 
-use victushub::brand::{SHORT_NAME, SIDEBAR_LOGO_HEIGHT};
 use victushub::protocol::Mode;
 use victushub::text::Text;
 
@@ -147,11 +146,10 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
     let back = Rect::new(0.0, 0.0, SIDEBAR_W, HEIGHT as f32);
     canvas.fill(back, 0.0, SIDEBAR);
     if let Some(logo) = art.current() {
-        let h = SIDEBAR_LOGO_HEIGHT;
-        canvas.image(logo, Rect::new(42.0 - h, 39.0 - h / 2.0, 2.0 * h, h));
+        canvas.image(logo, Rect::new(16.0, 26.0, 52.0, 26.0));
     }
     let title = Rect::new(76.0, 20.0, 118.0, 20.0);
-    canvas.bold(SHORT_NAME, title, 15.0, TEXT, Align::Left);
+    canvas.bold("VICTUS", title, 15.0, TEXT, Align::Left);
     let subtitle = Rect::new(76.0, 40.0, 118.0, 16.0);
     canvas.bold("GAMING HUB", subtitle, 9.0, argb(accent, 255), Align::Left);
     let mut y = ITEM_Y;

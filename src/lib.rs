@@ -1,4 +1,3 @@
-pub mod brand;
 pub mod color;
 pub mod config;
 pub mod curve;
@@ -8,7 +7,6 @@ pub mod hudstyle;
 pub mod layout;
 pub mod look;
 pub mod msr;
-pub mod package;
 pub mod panelstyle;
 pub mod protocol;
 pub mod report;
