@@ -158,6 +158,16 @@ pub fn swatch(rect: Rect, command: Command, rgb: [u8; 3], selected: bool) -> Wid
     }
 }
 
+/// Whether (x, y), in window units, is on the Overlay screen's slider.
+pub fn on_slider(app: &App, x: f32, y: f32) -> bool {
+    app.screen == Screen::Overlay && gaming::on_slider(app, x - ORIGIN.0, y - ORIGIN.1)
+}
+
+/// What dragging the slider to `x` changes.
+pub fn slide(app: &App, x: f32) -> Option<Command> {
+    gaming::slide(app, x - ORIGIN.0)
+}
+
 pub fn hidden(rect: Rect, command: Command) -> Widget {
     Widget {
         rect,

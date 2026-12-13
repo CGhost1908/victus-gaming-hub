@@ -4,7 +4,6 @@ use super::{Edge, FAINT, MUTED, TEXT, dash, gib, paint_border, temp_color};
 use crate::gdip::{Align, Canvas, Rect, argb};
 use crate::readings::Readings;
 use victushub::hudstyle::{HudItem, HudStyle};
-use victushub::look::Background;
 
 pub const HEIGHT: i32 = 30;
 
@@ -68,17 +67,17 @@ fn values(readings: &Readings, fps: Option<u32>) -> [Reading; 5] {
 
 /// Fills the whole canvas with the bar.
 pub fn paint(canvas: &Canvas, style: HudStyle, readings: &Readings, fps: Option<u32>, accent: u32) {
-    canvas.clear(argb(style.look.background.rgb(accent), 255));
+    canvas.clear(0);
     draw(canvas, style, readings, fps, accent);
 }
 
 /// Draws the bar at the origin, leaving the rest of the canvas alone.
 pub fn draw(canvas: &Canvas, style: HudStyle, readings: &Readings, fps: Option<u32>, accent: u32) {
     let whole = Rect::new(0.0, 0.0, width(style) as f32, HEIGHT as f32);
-    let bare = style.look.background == Background::Transparent;
-    if !bare {
-        canvas.fill(whole, 0.0, argb(style.look.background.rgb(accent), 255));
-    }
+    let fill = argb(style.look.background.rgb(accent), style.look.alpha());
+    canvas.fill(whole, 0.0, fill);
+    // Little left behind the text: it needs help to stand out from the game.
+    let bare = style.look.opacity < 60;
     // Over the game itself, a shadow keeps the text readable.
     let write = |text: &str, rect: Rect, color: u32, bold: bool| {
         let put = |rect: Rect, color: u32| {

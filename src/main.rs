@@ -11,6 +11,7 @@ mod fps;
 mod gdip;
 mod hub;
 mod hud;
+mod layered;
 mod monitor;
 mod omen_key;
 mod overlay;

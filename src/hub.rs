@@ -16,7 +16,6 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, Result, w};
 
 use victushub::layout::fit_scale;
-use victushub::look::{Background, KEY, Look};
 use victushub::text::Text;
 
 use crate::app::{App, Command};
@@ -46,6 +45,7 @@ thread_local! {
     static WINDOW: Cell<HWND> = const { Cell::new(HWND(std::ptr::null_mut())) };
     static RESOURCES: RefCell<Option<Resources>> = const { RefCell::new(None) };
     static DRAG: Cell<Option<usize>> = const { Cell::new(None) };
+    static SLIDING: Cell<bool> = const { Cell::new(false) };
     static SAMPLER: RefCell<Option<Sampler>> = const { RefCell::new(None) };
     static PENDING: Cell<Option<LPARAM>> = const { Cell::new(None) };
     static HOVER: Cell<Option<Caption>> = const { Cell::new(None) };
@@ -218,17 +218,6 @@ fn scale_of(window: HWND, logical_width: i32) -> f32 {
     (area.right as f32 / logical_width as f32).max(0.1)
 }
 
-/// Sets how solid a layered window is and, for a transparent background,
-/// which of its pixels are not there at all.
-pub unsafe fn apply_look(window: HWND, look: Look) -> Result<()> {
-    let flags = if look.background == Background::Transparent {
-        LWA_ALPHA | LWA_COLORKEY
-    } else {
-        LWA_ALPHA
-    };
-    SetLayeredWindowAttributes(window, COLORREF(KEY), look.opacity.alpha(), flags)
-}
-
 /// Paints off screen and copies the result, so nothing flickers. `draw` returns
 /// None when the app is busy, which keeps the old picture.
 pub unsafe fn paint_buffered(
@@ -358,10 +347,23 @@ fn confirmed(window: HWND, command: Command) -> bool {
     unsafe { MessageBoxW(Some(window), &question, w!("Victus Gaming Hub"), flags) == IDYES }
 }
 
+fn slide(x: f32) {
+    if let Some(command) = with_app(|app| view::slide(app, x)).flatten() {
+        tray::execute(command);
+        redraw();
+    }
+}
+
 fn click(window: HWND, lparam: LPARAM) {
     let (x, y) = mouse(window, lparam, view::WIDTH);
     if let Some(button) = titlebar::button_at(x, y) {
         press(window, button);
+        return;
+    }
+    if with_app(|app| view::on_slider(app, x, y)) == Some(true) {
+        SLIDING.set(true);
+        unsafe { SetCapture(window) };
+        slide(x);
         return;
     }
     let hit = with_app(|app| {
@@ -430,6 +432,9 @@ unsafe extern "system" fn window_proc(
         WM_MOUSEMOVE => {
             let (x, y) = mouse(window, lparam, view::WIDTH);
             set_hover(window, titlebar::button_at(x, y));
+            if SLIDING.get() {
+                slide(x);
+            }
             if let Some(index) = DRAG.get() {
                 with_app(|app| {
                     let level = view::level_at(app, y);
@@ -439,6 +444,10 @@ unsafe extern "system" fn window_proc(
             }
         }
         WM_LBUTTONUP => {
+            if SLIDING.take() {
+                // Fails only if the capture is already gone.
+                let _ = ReleaseCapture();
+            }
             if DRAG.take().is_some() {
                 // Fails only if the capture is already gone.
                 let _ = ReleaseCapture();
@@ -449,6 +458,7 @@ unsafe extern "system" fn window_proc(
         WM_DESTROY => {
             WINDOW.set(HWND::default());
             DRAG.set(None);
+            SLIDING.set(false);
             PENDING.set(None);
             HOVER.set(None);
             SAMPLER.set(None);

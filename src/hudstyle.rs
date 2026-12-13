@@ -215,7 +215,6 @@ impl HudStyle {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::look::Opacity;
 
     fn parse(text: &str) -> HudStyle {
         text.lines()
@@ -228,7 +227,7 @@ mod tests {
         let style = HudStyle {
             position: HudPosition::BottomCentre,
             size: HudSize::Large,
-            look: Look::default().with_opacity(Opacity::Full),
+            look: Look::default().with_opacity(100),
             ..HudStyle::default().toggled(HudItem::Ram)
         };
         assert_eq!(parse(&style.to_text()), style);

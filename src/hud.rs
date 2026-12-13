@@ -15,6 +15,7 @@ use victushub::layout::fit_scale;
 use crate::fps::FrameWatch;
 use crate::gdip::Session;
 use crate::hub;
+use crate::layered::{self, WM_REDRAW};
 use crate::overlay;
 use crate::readings::Readings;
 use crate::sampler::{Sampler, WM_SAMPLE};
@@ -50,7 +51,7 @@ pub fn sync(on: bool) -> Result<()> {
         // SAFETY: as above.
         (true, false) => unsafe {
             place(window);
-            redraw(window);
+            layered::redraw(window);
             Ok(())
         },
         (false, true) => Ok(()),
@@ -84,6 +85,7 @@ unsafe fn show() -> Result<()> {
     }));
     place(window);
     let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+    layered::redraw(window);
     SetTimer(Some(window), TIMER_FRAMES, FRAMES_MS, None);
     Ok(())
 }
@@ -119,7 +121,6 @@ unsafe fn place(window: HWND) {
     };
     let style = current_style();
     // Fails only for a destroyed window.
-    let _ = hub::apply_look(window, style.look);
     let logical = (bar::width(style), bar::HEIGHT);
     let available = (area.right - area.left, area.bottom - area.top);
     let scale = fit_scale(GetDpiForWindow(window), available, logical) * style.size.factor();
@@ -145,19 +146,13 @@ fn current_style() -> HudStyle {
     with_app(|app| app.config.hud).unwrap_or_default()
 }
 
-fn redraw(window: HWND) {
-    // Nothing to do if the window is already going away.
-    let _ = unsafe { InvalidateRect(Some(window), None, false) };
-}
-
 unsafe fn paint(window: HWND) {
-    // Skipped while the app is busy; the next sample repaints.
+    // Skipped while the app is busy; the next sample paints.
     let Some((accent, style)) = with_app(|app| (app.config.theme.colors().0, app.config.hud))
     else {
-        let _ = ValidateRect(Some(window), None);
         return;
     };
-    hub::paint_buffered(window, bar::width(style), |canvas| {
+    layered::present(window, bar::width(style), |canvas, _| {
         LIVE.with_borrow(|live| {
             let live = live.as_ref()?;
             bar::paint(canvas, style, &live.readings, live.fps, accent);
@@ -180,8 +175,7 @@ unsafe extern "system" fn window_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     match message {
-        WM_PAINT => paint(window),
-        WM_ERASEBKGND => return LRESULT(1),
+        WM_REDRAW => paint(window),
         WM_SAMPLE => {
             LIVE.with_borrow_mut(|live| {
                 if let Some(live) = live
@@ -190,7 +184,7 @@ unsafe extern "system" fn window_proc(
                     live.readings = snapshot.readings;
                 }
             });
-            redraw(window);
+            layered::redraw(window);
         }
         WM_TIMER if wparam.0 == TIMER_FRAMES => {
             let process = foreground_process();
@@ -200,7 +194,7 @@ unsafe extern "system" fn window_proc(
                 }
             });
             place(window);
-            redraw(window);
+            layered::redraw(window);
         }
         WM_DESTROY => {
             WINDOW.set(HWND::default());

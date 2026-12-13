@@ -27,8 +27,6 @@ pub enum Icon {
     Ram,
     /// Performance bar size, 1 to 3.
     Size(u8),
-    /// Opacity, 1 to 3.
-    Alpha(u8),
     /// A screen with a panel on the right (true) or left.
     Side(bool),
     /// A screen with a bar along its top.
@@ -171,10 +169,6 @@ pub fn draw(canvas: &Canvas, icon: Icon, (x, y): (f32, f32), color: u32) {
             let half = 2.0 + 2.2 * f32::from(level);
             let rect = Rect::new(x - half, y - half * 0.6, half * 2.0, half * 1.2);
             canvas.outline(rect, 2.0, color, WIDTH);
-        }
-        Icon::Alpha(level) => {
-            ring(7.5, 0.0, 360.0);
-            canvas.dot((x, y), 2.1 * f32::from(level), color);
         }
         Icon::Side(right) => {
             canvas.outline(Rect::new(x - 8.0, y - 6.0, 16.0, 12.0), 1.5, color, WIDTH);

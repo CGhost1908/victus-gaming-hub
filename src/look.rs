@@ -10,21 +10,14 @@ pub enum Background {
     Navy,
     /// A dark shade of the theme colour.
     Theme,
-    /// Nothing behind the numbers.
-    Transparent,
 }
 
-/// The colour a window treats as see-through. Equal red and blue, so it reads
-/// the same in either byte order.
-pub const KEY: u32 = 0x01_0001;
-
 impl Background {
-    pub const ALL: [Background; 5] = [
+    pub const ALL: [Background; 4] = [
         Background::Black,
         Background::Graphite,
         Background::Navy,
         Background::Theme,
-        Background::Transparent,
     ];
 
     fn key(self) -> &'static str {
@@ -33,7 +26,6 @@ impl Background {
             Background::Graphite => "graphite",
             Background::Navy => "navy",
             Background::Theme => "theme",
-            Background::Transparent => "transparent",
         }
     }
 
@@ -44,7 +36,6 @@ impl Background {
             Background::Graphite => 0x1C_1C1E,
             Background::Navy => 0x0E_172A,
             Background::Theme => to_u32(mix(0x0C_0C0E, accent, 0.2)),
-            Background::Transparent => KEY,
         }
     }
 }
@@ -74,40 +65,22 @@ impl Border {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Opacity {
-    Low,
-    #[default]
-    Medium,
-    Full,
-}
-
-impl Opacity {
-    pub const ALL: [Opacity; 3] = [Opacity::Low, Opacity::Medium, Opacity::Full];
-
-    fn key(self) -> &'static str {
-        match self {
-            Opacity::Low => "60",
-            Opacity::Medium => "85",
-            Opacity::Full => "100",
-        }
-    }
-
-    /// Window alpha, 255 = solid.
-    pub fn alpha(self) -> u8 {
-        match self {
-            Opacity::Low => 153,
-            Opacity::Medium => 217,
-            Opacity::Full => 255,
-        }
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Look {
     pub background: Background,
     pub border: Border,
-    pub opacity: Opacity,
+    /// How solid the background is, in percent. The text is always solid.
+    pub opacity: u8,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Look {
+            background: Background::default(),
+            border: Border::default(),
+            opacity: 85,
+        }
+    }
 }
 
 fn find<T: Copy>(all: &[T], key: fn(T) -> &'static str, value: &str) -> Option<T> {
@@ -123,8 +96,16 @@ impl Look {
         Look { border, ..self }
     }
 
-    pub fn with_opacity(self, opacity: Opacity) -> Look {
-        Look { opacity, ..self }
+    pub fn with_opacity(self, percent: u8) -> Look {
+        Look {
+            opacity: percent.min(100),
+            ..self
+        }
+    }
+
+    /// The background's alpha value, 255 = solid.
+    pub fn alpha(self) -> u8 {
+        (u16::from(self.opacity) * 255 / 100) as u8
     }
 
     /// Config lines, their keys starting with `prefix`.
@@ -133,7 +114,7 @@ impl Look {
             "{prefix}_background={}\n{prefix}_border={}\n{prefix}_opacity={}\n",
             self.background.key(),
             self.border.key(),
-            self.opacity.key(),
+            self.opacity,
         )
     }
 
@@ -146,9 +127,9 @@ impl Look {
             "border" => {
                 self.with_border(find(&Border::ALL, Border::key, value).unwrap_or(self.border))
             }
-            "opacity" => {
-                self.with_opacity(find(&Opacity::ALL, Opacity::key, value).unwrap_or(self.opacity))
-            }
+            "opacity" => value
+                .parse()
+                .map_or(self, |percent| self.with_opacity(percent)),
             _ => self,
         }
     }
@@ -163,7 +144,7 @@ mod tests {
         let look = Look::default()
             .with_background(Background::Navy)
             .with_border(Border::Accent)
-            .with_opacity(Opacity::Low);
+            .with_opacity(35);
         let read = look
             .to_text("x")
             .lines()
@@ -173,11 +154,10 @@ mod tests {
     }
 
     #[test]
-    fn only_transparent_uses_the_key_colour() {
-        for background in Background::ALL {
-            let keyed = background.rgb(0x01_0001) == KEY;
-            assert_eq!(keyed, background == Background::Transparent);
-        }
+    fn opacity_is_a_percentage() {
+        assert_eq!(Look::default().with_opacity(0).alpha(), 0);
+        assert_eq!(Look::default().with_opacity(200).alpha(), 255);
+        assert_eq!(Look::default().apply("opacity", "x"), Look::default());
     }
 
     #[test]

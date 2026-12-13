@@ -1,6 +1,6 @@
 //! How the user wants the Alt + X side panel: sections, side and look.
 
-use crate::look::{Look, Opacity};
+use crate::look::Look;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Section {
@@ -55,7 +55,7 @@ impl Default for PanelStyle {
         PanelStyle {
             sections: Section::ALL.iter().fold(0, |bits, s| bits | s.bit()),
             side: Side::default(),
-            look: Look::default().with_opacity(Opacity::Full),
+            look: Look::default().with_opacity(100),
         }
     }
 }

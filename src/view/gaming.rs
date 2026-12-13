@@ -3,14 +3,14 @@
 
 use victushub::config::Switch;
 use victushub::hudstyle::{HudItem, HudSize};
-use victushub::look::{Background, Border, Look, Opacity};
+use victushub::look::{Background, Border, Look};
 use victushub::panelstyle::{Section, Side};
 use victushub::text::Text;
 
-use super::{Art, Icon, MUTED, Style, TEXT, Widget, button, card, monitor, swatch};
+use super::{Art, BUTTON, Icon, MUTED, Style, TEXT, Widget, button, card, monitor, swatch};
 use crate::app::App;
 use crate::command::{Command, Screen};
-use crate::gdip::{Align, Canvas, Rect};
+use crate::gdip::{Align, Canvas, Rect, argb};
 
 const PREVIEW: Rect = Rect::new(18.0, 116.0, 572.0, 330.0);
 const LOOK: Rect = Rect::new(18.0, 456.0, 572.0, 174.0);
@@ -64,24 +64,63 @@ fn section_face(section: Section) -> (Text, Icon) {
     }
 }
 
-fn opacity_widgets(card: Rect, look: Look, wrap: impl Fn(Look) -> Command, list: &mut Vec<Widget>) {
-    for (i, opacity) in Opacity::ALL.into_iter().enumerate() {
-        let (label, level) = match opacity {
-            Opacity::Low => (Text::Opacity60, 1),
-            Opacity::Medium => (Text::Opacity85, 2),
-            Opacity::Full => (Text::Opacity100, 3),
-        };
-        let command = wrap(look.with_opacity(opacity));
-        let active = look.opacity == opacity;
-        let rect = tile(card, i, 66.0);
-        list.push(tile_widget(
-            rect,
-            command,
-            label,
-            Icon::Alpha(level),
-            active,
-        ));
-    }
+fn opacity_card(app: &App) -> Rect {
+    if app.panel_tab { FIRST } else { SECOND }
+}
+
+/// The part of the opacity card that takes the mouse.
+fn slider(card: Rect) -> Rect {
+    Rect::new(card.x + 14.0, card.y + 44.0, card.w - 28.0, 44.0)
+}
+
+fn track(card: Rect) -> Rect {
+    let area = slider(card);
+    Rect::new(area.x + 10.0, area.y + 19.0, area.w - 20.0, 6.0)
+}
+
+pub fn on_slider(app: &App, x: f32, y: f32) -> bool {
+    slider(opacity_card(app)).contains(x, y)
+}
+
+/// The change a pointer at `x` on the slider asks for, if it is one.
+pub fn slide(app: &App, x: f32) -> Option<Command> {
+    let track = track(opacity_card(app));
+    let part = ((x - track.x) / track.w).clamp(0.0, 1.0);
+    // Steps of five: finer ones cannot be told apart.
+    let percent = (part * 20.0).round() as u8 * 5;
+    let look = if app.panel_tab {
+        app.config.panel.look
+    } else {
+        app.config.hud.look
+    };
+    let next = look.with_opacity(percent);
+    (next != look).then(|| {
+        if app.panel_tab {
+            Command::Panel(app.config.panel.with_look(next))
+        } else {
+            Command::Hud(app.config.hud.with_look(next))
+        }
+    })
+}
+
+fn paint_slider(canvas: &Canvas, app: &App, accent: u32) {
+    let card = opacity_card(app);
+    let percent = if app.panel_tab {
+        app.config.panel.look.opacity
+    } else {
+        app.config.hud.look.opacity
+    };
+    let track = track(card);
+    let filled = track.w * f32::from(percent) / 100.0;
+    canvas.fill(track, 3.0, BUTTON);
+    canvas.fill(
+        Rect::new(track.x, track.y, filled, track.h),
+        3.0,
+        argb(accent, 255),
+    );
+    canvas.dot((track.x + filled, track.y + 3.0), 9.0, TEXT);
+    let value = Rect::new(card.x + card.w - 74.0, card.y + 10.0, 60.0, 16.0);
+    canvas.bold(&format!("{percent}%"), value, 12.0, TEXT, Align::Right);
 }
 
 /// Background swatches and border samples.
@@ -91,16 +130,7 @@ fn look_widgets(look: Look, accent: u32, wrap: impl Fn(Look) -> Command, list: &
         let [_, r, g, b] = background.rgb(accent).to_be_bytes();
         let command = wrap(look.with_background(background));
         let selected = look.background == background;
-        let choice = swatch(rect, command, [r, g, b], selected);
-        // No colour to show: the crossed out circle.
-        list.push(if background == Background::Transparent {
-            Widget {
-                style: Style::LightOff { selected },
-                ..choice
-            }
-        } else {
-            choice
-        });
+        list.push(swatch(rect, command, [r, g, b], selected));
     }
     for (i, border) in Border::ALL.into_iter().enumerate() {
         let label = match border {
@@ -148,7 +178,6 @@ fn bar_widgets(app: &App, list: &mut Vec<Widget>) {
         list.push(tile_widget(rect, next, label, icon, style.size == size));
     }
     let wrap = move |look| Command::Hud(style.with_look(look));
-    opacity_widgets(SECOND, style.look, wrap, list);
     look_widgets(style.look, accent, wrap, list);
 }
 
@@ -162,7 +191,6 @@ fn panel_widgets(app: &App, list: &mut Vec<Widget>) {
         list.push(tile_widget(rect, next, label, icon, style.shows(section)));
     }
     let wrap = move |look| Command::Panel(style.with_look(look));
-    opacity_widgets(FIRST, style.look, wrap, list);
     look_widgets(style.look, accent, wrap, list);
     let sides = [
         (Side::Left, Text::LeftSide, Icon::Side(false)),
@@ -228,4 +256,5 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
     let hint = Rect::new(PREVIEW.x + 200.0, PREVIEW.y + 10.0, PREVIEW.w - 214.0, 16.0);
     canvas.text(Text::MoveHint.get(), hint, 11.0, MUTED, Align::Right);
     monitor::paint(canvas, app, art);
+    paint_slider(canvas, app, accent);
 }

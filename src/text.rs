@@ -159,7 +159,7 @@ texts! {
     Preview: "PREVIEW";
     BarItems: "SHOW";
     BarSize: "SIZE";
-    BarOpacity: "OPACITY";
+    BarOpacity: "BACKGROUND OPACITY";
     BackgroundTitle: "BACKGROUND";
     BorderTitle: "BORDER";
     SideTitle: "SIDE";
@@ -186,9 +186,6 @@ texts! {
     Small: "Small";
     Normal: "Normal";
     Large: "Large";
-    Opacity60: "60%";
-    Opacity85: "85%";
-    Opacity100: "100%";
     TraySwitch: "Show tray icon";
     Overlay: "Overlay";
     HybridNote: "Intel drives the screen, NVIDIA joins in games. Longer battery life.";

@@ -92,12 +92,53 @@ impl Canvas {
             if GdipCreateFromHDC(context, &mut graphics) != Ok {
                 return None;
             }
+            Some(Self::set_up(
+                graphics,
+                scale,
+                TextRenderingHintClearTypeGridFit,
+            ))
+        }
+    }
+
+    /// Draws into `bits`, `size` pixels of premultiplied BGRA, top row first.
+    ///
+    /// # Safety
+    /// `bits` must hold that many pixels and outlive the canvas.
+    #[allow(dead_code)] // The preview renders through a device context.
+    pub unsafe fn on_bits(bits: *const u8, size: (i32, i32), scale: f32) -> Option<Canvas> {
+        /// PixelFormat32bppPARGB, which the bindings do not name.
+        const PARGB: i32 = 0x000E_200B;
+        let mut bitmap = std::ptr::null_mut();
+        let mut graphics = std::ptr::null_mut();
+        unsafe {
+            if GdipCreateBitmapFromScan0(size.0, size.1, size.0 * 4, PARGB, Some(bits), &mut bitmap)
+                != Ok
+            {
+                return None;
+            }
+            let made = GdipGetImageGraphicsContext(bitmap.cast(), &mut graphics);
+            // The graphics object keeps what it needs of the bitmap.
+            GdipDisposeImage(bitmap.cast());
+            if made != Ok {
+                return None;
+            }
+            // ClearType needs to know what is behind the text.
+            Some(Self::set_up(
+                graphics,
+                scale,
+                TextRenderingHintAntiAliasGridFit,
+            ))
+        }
+    }
+
+    unsafe fn set_up(graphics: *mut GpGraphics, scale: f32, text: TextRenderingHint) -> Canvas {
+        unsafe {
             GdipSetSmoothingMode(graphics, SmoothingModeAntiAlias);
-            GdipSetTextRenderingHint(graphics, TextRenderingHintClearTypeGridFit);
+            GdipSetTextRenderingHint(graphics, text);
             GdipSetInterpolationMode(graphics, InterpolationModeHighQualityBicubic);
             GdipScaleWorldTransform(graphics, scale, scale, MatrixOrderPrepend);
         }
-        Some(Canvas(graphics))
+        Canvas(graphics)
     }
 
     pub fn clear(&self, color: u32) {

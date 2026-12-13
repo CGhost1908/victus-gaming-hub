@@ -4,7 +4,6 @@
 use std::cell::{Cell, RefCell};
 
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -14,9 +13,10 @@ use victushub::layout::fit_scale;
 use victushub::panelstyle::Side;
 
 use crate::app::{App, Command};
-use crate::gdip::{Session, argb};
+use crate::gdip::Session;
 use crate::hub;
 use crate::hud;
+use crate::layered::{self, WM_REDRAW};
 use crate::sampler::{Sampler, WM_SAMPLE};
 use crate::tray::{self, with_app};
 use crate::view::{Art, overlay as panel};
@@ -50,8 +50,7 @@ pub fn destroy() {
 pub fn redraw() {
     let window = WINDOW.get();
     if !window.is_invalid() {
-        // Nothing to do if the window is already going away.
-        let _ = unsafe { InvalidateRect(Some(window), None, false) };
+        layered::redraw(window);
     }
 }
 
@@ -101,7 +100,6 @@ unsafe fn show() -> Result<()> {
         None,
     )?;
     let style = with_app(|app| app.config.panel).unwrap_or_default();
-    hub::apply_look(window, style.look)?;
     // Full height on the chosen edge, scaled for that monitor.
     let height = area.bottom - area.top;
     let scale = fit_scale(
@@ -123,6 +121,7 @@ unsafe fn show() -> Result<()> {
         SWP_SHOWWINDOW,
     )?;
     WINDOW.set(window);
+    paint(window);
     let mut covered = RECT::default();
     if GetWindowRect(window, &mut covered).is_ok() {
         hud::make_way(Some(covered));
@@ -133,21 +132,12 @@ unsafe fn show() -> Result<()> {
     Ok(())
 }
 
-unsafe fn paint(window: HWND) {
-    let mut client = RECT::default();
-    // Fails only for a destroyed window, which is not painted.
-    let _ = GetClientRect(window, &mut client);
-    // The window is as tall as the screen, which may exceed the design.
-    let scale = client.right.max(1) as f32 / panel::WIDTH as f32;
-    let height = client.bottom as f32 / scale;
-    hub::paint_buffered(window, panel::WIDTH, |canvas| {
+fn paint(window: HWND) {
+    layered::present(window, panel::WIDTH, |canvas, height| {
         RESOURCES.with_borrow(|resources| {
             let resources = resources.as_ref()?;
             with_app(|app| {
-                let accent = app.config.theme.colors().0;
-                // What `draw` leaves bare must hold the see-through colour.
-                let background = app.config.panel.look.background;
-                canvas.clear(argb(background.rgb(accent), 255));
+                canvas.clear(0);
                 panel::draw(canvas, app, &resources.art, height);
             })
         })
@@ -187,8 +177,7 @@ unsafe extern "system" fn window_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     match message {
-        WM_PAINT => paint(window),
-        WM_ERASEBKGND => return LRESULT(1),
+        WM_REDRAW => paint(window),
         WM_SAMPLE => {
             let latest = SAMPLER.with_borrow(|s| s.as_ref().and_then(Sampler::latest));
             if let Some(snapshot) = latest {
