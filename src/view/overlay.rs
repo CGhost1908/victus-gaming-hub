@@ -115,7 +115,8 @@ fn paint_stats(canvas: &Canvas, app: &App) {
 pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
     let accent = app.config.theme.colors().0;
     canvas.clear(BACKGROUND);
-    let strip = Rect::new(0.0, 0.0, 3.0, HEIGHT as f32);
+    // Taller than the design: the window runs to the bottom of the monitor.
+    let strip = Rect::new(0.0, 0.0, 3.0, 4.0 * HEIGHT as f32);
     canvas.fill(strip, 0.0, argb(accent, 255));
     if let Some(logo) = art.current() {
         canvas.image(logo, Rect::new(EDGE, 18.0, 48.0, 24.0));

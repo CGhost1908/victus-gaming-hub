@@ -266,7 +266,13 @@ impl Bios {
     }
 
     pub fn set_max_fan(&self, on: bool) -> Result<()> {
-        self.call(TYPE_SET_MAX_FAN, &[on as u8], 0).map(|_| ())
+        if on {
+            // Same unlock as for manual levels.
+            self.call(TYPE_FAN_COUNT, &[0; 4], 4)?;
+        }
+        // Four bytes: the BIOS silently ignores a shorter value.
+        self.call(TYPE_SET_MAX_FAN, &[on as u8, 0, 0, 0], 0)
+            .map(|_| ())
     }
 
     /// (CPU, GPU) fan speed in RPM.
