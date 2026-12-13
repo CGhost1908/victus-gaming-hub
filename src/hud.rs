@@ -88,6 +88,25 @@ unsafe fn show() -> Result<()> {
     Ok(())
 }
 
+/// Hides the bar while the panel lies over it, since a see-through panel
+/// would show both at once. `None` brings it back.
+pub fn make_way(panel: Option<RECT>) {
+    let window = WINDOW.get();
+    if window.is_invalid() {
+        return;
+    }
+    let mut bar = RECT::default();
+    let mut shared = RECT::default();
+    // SAFETY: the window belongs to this thread and the rectangles are local.
+    unsafe {
+        let covered = panel.is_some_and(|panel| {
+            GetWindowRect(window, &mut bar).is_ok()
+                && IntersectRect(&mut shared, &bar, &panel).as_bool()
+        });
+        let _ = ShowWindow(window, if covered { SW_HIDE } else { SW_SHOWNOACTIVATE });
+    }
+}
+
 /// Keeps the bar in its chosen place on the main display and
 /// above windows that have since claimed the top.
 unsafe fn place(window: HWND) {
@@ -100,7 +119,7 @@ unsafe fn place(window: HWND) {
     };
     let style = current_style();
     // Fails only for a destroyed window.
-    let _ = SetLayeredWindowAttributes(window, COLORREF(0), style.look.opacity.alpha(), LWA_ALPHA);
+    let _ = hub::apply_look(window, style.look);
     let logical = (bar::width(style), bar::HEIGHT);
     let available = (area.right - area.left, area.bottom - area.top);
     let scale = fit_scale(GetDpiForWindow(window), available, logical) * style.size.factor();

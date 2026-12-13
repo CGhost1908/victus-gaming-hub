@@ -91,7 +91,16 @@ fn look_widgets(look: Look, accent: u32, wrap: impl Fn(Look) -> Command, list: &
         let [_, r, g, b] = background.rgb(accent).to_be_bytes();
         let command = wrap(look.with_background(background));
         let selected = look.background == background;
-        list.push(swatch(rect, command, [r, g, b], selected));
+        let choice = swatch(rect, command, [r, g, b], selected);
+        // No colour to show: the crossed out circle.
+        list.push(if background == Background::Transparent {
+            Widget {
+                style: Style::LightOff { selected },
+                ..choice
+            }
+        } else {
+            choice
+        });
     }
     for (i, border) in Border::ALL.into_iter().enumerate() {
         let label = match border {

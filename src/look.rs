@@ -10,14 +10,21 @@ pub enum Background {
     Navy,
     /// A dark shade of the theme colour.
     Theme,
+    /// Nothing behind the numbers.
+    Transparent,
 }
 
+/// The colour a window treats as see-through. Equal red and blue, so it reads
+/// the same in either byte order.
+pub const KEY: u32 = 0x01_0001;
+
 impl Background {
-    pub const ALL: [Background; 4] = [
+    pub const ALL: [Background; 5] = [
         Background::Black,
         Background::Graphite,
         Background::Navy,
         Background::Theme,
+        Background::Transparent,
     ];
 
     fn key(self) -> &'static str {
@@ -26,6 +33,7 @@ impl Background {
             Background::Graphite => "graphite",
             Background::Navy => "navy",
             Background::Theme => "theme",
+            Background::Transparent => "transparent",
         }
     }
 
@@ -36,6 +44,7 @@ impl Background {
             Background::Graphite => 0x1C_1C1E,
             Background::Navy => 0x0E_172A,
             Background::Theme => to_u32(mix(0x0C_0C0E, accent, 0.2)),
+            Background::Transparent => KEY,
         }
     }
 }
@@ -161,6 +170,14 @@ mod tests {
             .filter_map(|line| line.strip_prefix("x_")?.split_once('='))
             .fold(Look::default(), |look, (k, v)| look.apply(k, v));
         assert_eq!(read, look);
+    }
+
+    #[test]
+    fn only_transparent_uses_the_key_colour() {
+        for background in Background::ALL {
+            let keyed = background.rgb(0x01_0001) == KEY;
+            assert_eq!(keyed, background == Background::Transparent);
+        }
     }
 
     #[test]

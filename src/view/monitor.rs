@@ -2,6 +2,7 @@
 //! over a plain game-like backdrop.
 
 use victushub::hudstyle::HudPosition;
+use victushub::look::{Background, Look};
 use victushub::panelstyle::Side;
 
 use super::{Art, FAINT, Widget, hidden, hud, overlay};
@@ -85,8 +86,11 @@ fn backdrop(canvas: &Canvas, accent: u32) {
 }
 
 /// Fades what was drawn in `rect` towards the backdrop, as opacity would.
-fn fade(canvas: &Canvas, rect: Rect, alpha: u8) {
-    canvas.fill(rect, 0.0, argb(SKY, 255 - alpha));
+fn fade(canvas: &Canvas, rect: Rect, look: Look) {
+    // A tint over a bare background would draw the box that is not there.
+    if look.background != Background::Transparent {
+        canvas.fill(rect, 0.0, argb(SKY, 255 - look.opacity.alpha()));
+    }
 }
 
 fn paint_bar(canvas: &Canvas, app: &App) {
@@ -124,7 +128,7 @@ fn paint_bar(canvas: &Canvas, app: &App) {
         hud::draw(canvas, style, &app.monitor.readings, None, accent);
     });
     let drawn = Rect::new(origin.0, origin.1, size.0, size.1);
-    fade(canvas, drawn, style.look.opacity.alpha());
+    fade(canvas, drawn, style.look);
 }
 
 fn paint_panel(canvas: &Canvas, app: &App, art: &Art) {
@@ -139,7 +143,7 @@ fn paint_panel(canvas: &Canvas, app: &App, art: &Art) {
         overlay::draw(canvas, app, art, overlay::HEIGHT as f32);
     });
     let drawn = Rect::new(x, SCREEN.y, width, SCREEN.h);
-    fade(canvas, drawn, style.look.opacity.alpha());
+    fade(canvas, drawn, style.look);
 }
 
 pub fn paint(canvas: &Canvas, app: &App, art: &Art) {

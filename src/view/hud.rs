@@ -4,6 +4,7 @@ use super::{Edge, FAINT, MUTED, TEXT, dash, gib, paint_border, temp_color};
 use crate::gdip::{Align, Canvas, Rect, argb};
 use crate::readings::Readings;
 use victushub::hudstyle::{HudItem, HudStyle};
+use victushub::look::Background;
 
 pub const HEIGHT: i32 = 30;
 
@@ -74,7 +75,27 @@ pub fn paint(canvas: &Canvas, style: HudStyle, readings: &Readings, fps: Option<
 /// Draws the bar at the origin, leaving the rest of the canvas alone.
 pub fn draw(canvas: &Canvas, style: HudStyle, readings: &Readings, fps: Option<u32>, accent: u32) {
     let whole = Rect::new(0.0, 0.0, width(style) as f32, HEIGHT as f32);
-    canvas.fill(whole, 0.0, argb(style.look.background.rgb(accent), 255));
+    let bare = style.look.background == Background::Transparent;
+    if !bare {
+        canvas.fill(whole, 0.0, argb(style.look.background.rgb(accent), 255));
+    }
+    // Over the game itself, a shadow keeps the text readable.
+    let write = |text: &str, rect: Rect, color: u32, bold: bool| {
+        let put = |rect: Rect, color: u32| {
+            if bold {
+                canvas.bold(text, rect, SIZE, color, Align::Left);
+            } else {
+                canvas.text(text, rect, SIZE, color, Align::Left);
+            }
+        };
+        if bare {
+            put(
+                Rect::new(rect.x + 1.0, rect.y + 1.0, rect.w, rect.h),
+                0xFF00_0000,
+            );
+        }
+        put(rect, color);
+    };
     paint_border(canvas, whole, style.look.border, accent, Edge::Bottom);
     let height = HEIGHT as f32;
     let mut x = EDGE;
@@ -100,10 +121,10 @@ pub fn draw(canvas: &Canvas, style: HudStyle, readings: &Readings, fps: Option<u
         let group = label_width + LABEL_GAP + value_width + temp_width;
         let left = x + (width - group) / 2.0;
         let name = Rect::new(left, 0.0, label_width + 8.0, height);
-        canvas.text(label, name, SIZE, MUTED, Align::Left);
+        write(label, name, if bare { TEXT } else { MUTED }, false);
         let start = left + label_width + LABEL_GAP;
         let number = Rect::new(start, 0.0, value_width + 8.0, height);
-        canvas.bold(&reading.value, number, SIZE, TEXT, Align::Left);
+        write(&reading.value, number, TEXT, true);
         if let Some((text, color)) = temp {
             let area = Rect::new(
                 start + value_width + TEMP_GAP,
@@ -111,7 +132,7 @@ pub fn draw(canvas: &Canvas, style: HudStyle, readings: &Readings, fps: Option<u
                 temp_width + 8.0,
                 height,
             );
-            canvas.bold(&text, area, SIZE, color, Align::Left);
+            write(&text, area, color, true);
         }
         x += width;
     }

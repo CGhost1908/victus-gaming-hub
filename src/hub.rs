@@ -16,6 +16,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, Result, w};
 
 use victushub::layout::fit_scale;
+use victushub::look::{Background, KEY, Look};
 use victushub::text::Text;
 
 use crate::app::{App, Command};
@@ -215,6 +216,17 @@ fn scale_of(window: HWND, logical_width: i32) -> f32 {
     // Fails only for a destroyed window, where the scale no longer matters.
     let _ = unsafe { GetClientRect(window, &mut area) };
     (area.right as f32 / logical_width as f32).max(0.1)
+}
+
+/// Sets how solid a layered window is and, for a transparent background,
+/// which of its pixels are not there at all.
+pub unsafe fn apply_look(window: HWND, look: Look) -> Result<()> {
+    let flags = if look.background == Background::Transparent {
+        LWA_ALPHA | LWA_COLORKEY
+    } else {
+        LWA_ALPHA
+    };
+    SetLayeredWindowAttributes(window, COLORREF(KEY), look.opacity.alpha(), flags)
 }
 
 /// Paints off screen and copies the result, so nothing flickers. `draw` returns

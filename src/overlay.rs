@@ -14,8 +14,9 @@ use victushub::layout::fit_scale;
 use victushub::panelstyle::Side;
 
 use crate::app::{App, Command};
-use crate::gdip::Session;
+use crate::gdip::{Session, argb};
 use crate::hub;
+use crate::hud;
 use crate::sampler::{Sampler, WM_SAMPLE};
 use crate::tray::{self, with_app};
 use crate::view::{Art, overlay as panel};
@@ -100,8 +101,7 @@ unsafe fn show() -> Result<()> {
         None,
     )?;
     let style = with_app(|app| app.config.panel).unwrap_or_default();
-    let alpha = style.look.opacity.alpha();
-    SetLayeredWindowAttributes(window, COLORREF(0), alpha, LWA_ALPHA)?;
+    hub::apply_look(window, style.look)?;
     // Full height on the chosen edge, scaled for that monitor.
     let height = area.bottom - area.top;
     let scale = fit_scale(
@@ -123,6 +123,10 @@ unsafe fn show() -> Result<()> {
         SWP_SHOWWINDOW,
     )?;
     WINDOW.set(window);
+    let mut covered = RECT::default();
+    if GetWindowRect(window, &mut covered).is_ok() {
+        hud::make_way(Some(covered));
+    }
     SAMPLER.set(Some(Sampler::start(window)));
     // Takes the mouse back from the game.
     let _ = SetForegroundWindow(window);
@@ -139,7 +143,13 @@ unsafe fn paint(window: HWND) {
     hub::paint_buffered(window, panel::WIDTH, |canvas| {
         RESOURCES.with_borrow(|resources| {
             let resources = resources.as_ref()?;
-            with_app(|app| panel::draw(canvas, app, &resources.art, height))
+            with_app(|app| {
+                let accent = app.config.theme.colors().0;
+                // What `draw` leaves bare must hold the see-through colour.
+                let background = app.config.panel.look.background;
+                canvas.clear(argb(background.rgb(accent), 255));
+                panel::draw(canvas, app, &resources.art, height);
+            })
         })
     });
 }
@@ -198,6 +208,7 @@ unsafe extern "system" fn window_proc(
         WM_ACTIVATE if wparam.0 as u16 == WA_INACTIVE as u16 => close(),
         WM_DESTROY => {
             WINDOW.set(HWND::default());
+            hud::make_way(None);
             PENDING.set(None);
             SAMPLER.set(None);
             RESOURCES.set(None);

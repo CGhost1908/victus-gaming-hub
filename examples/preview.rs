@@ -150,6 +150,10 @@ fn main() {
     let mut app = sample(Theme::Fire, Screen::Overlay);
     app.panel_tab = true;
     render(&app, &name, size, view::paint);
+    let name = format!("{folder}/OverlayBare.png").replace('/', r"\\");
+    let mut app = sample(Theme::Fire, Screen::Overlay);
+    app.config.hud.look.background = victushub::look::Background::Transparent;
+    render(&app, &name, size, view::paint);
     let name = format!("{folder}/Hud.png").replace('/', r"\");
     let size = (view::hud::width(app.config.hud), view::hud::HEIGHT);
     render(&app, &name, size, |canvas, app, _| {

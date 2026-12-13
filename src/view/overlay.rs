@@ -2,6 +2,7 @@
 //! without leaving the game.
 
 use victushub::config::{FanControl, Switch};
+use victushub::look::Background;
 use victushub::panelstyle::{PanelStyle, Section, Side};
 use victushub::protocol::Mode;
 use victushub::text::Text;
@@ -142,7 +143,9 @@ pub fn draw(canvas: &Canvas, app: &App, art: &Art, height: f32) {
     let accent = app.config.theme.colors().0;
     let style = app.config.panel;
     let whole = Rect::new(0.0, 0.0, WIDTH as f32, height);
-    canvas.fill(whole, 0.0, argb(style.look.background.rgb(accent), 255));
+    if style.look.background != Background::Transparent {
+        canvas.fill(whole, 0.0, argb(style.look.background.rgb(accent), 255));
+    }
     // The single line goes on the side that faces the game.
     let edge = match style.side {
         Side::Left => Edge::Right,
