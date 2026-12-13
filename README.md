@@ -1,58 +1,112 @@
-# victushub
+# Victus Gaming Hub
 
-A small Windows tray app in Rust that replaces OMEN Gaming Hub on an HP Victus 16
-(board `8BBE`): performance modes, fan control, keyboard light, graphics mode and
-live sensor readings. No UI framework: plain Win32 and GDI+.
+A small, offline replacement for OMEN Gaming Hub on the HP Victus 16, written in
+Rust with plain Win32 and GDI+. One exe under 1 MB, no UI framework, no account,
+no network connections.
 
-## OMEN key
+![Dashboard](docs/screenshots/dashboard.png)
 
-The app can give the OMEN key its own action (Settings). While OMEN Gaming Hub is
-installed, the key always opens it as well. If you do not want that, uninstall it:
+## What it does
+
+- Performance modes (Eco, Balanced, Performance) and the matching Windows power mode
+- Fan control: auto, max, a temperature curve or fixed speeds
+- Keyboard light: colours, rainbow, off on battery
+- Graphics mode (hybrid or discrete)
+- CPU, GPU, memory, fan and battery readings
+- **Performance bar** over games (Alt + C): FPS, temperatures, RAM, fan speed
+- **Side panel** over games (Alt + X): live values and quick switches
+- Both overlays can be moved, resized and recoloured, with adjustable background opacity
+- Its own action for the OMEN key, four themes, start with Windows
+
+![Overlay settings](docs/screenshots/overlay.png)
+
+## Supported laptops
+
+Tested on **one** machine: HP Victus 16-r0xxx, board `8BBE` (i5-13500H,
+RTX 4060 Laptop). Other HP Victus and OMEN models use similar BIOS commands but
+have **not** been tried; use it on them at your own risk. To see your board:
+
+```powershell
+(Get-CimInstance Win32_BaseBoard).Product
+```
+
+## Install
+
+Paste into PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/CGhost1908/victus-hub/main/install.ps1 | iex
+```
+
+It asks for administrator rights, downloads the latest release, checks it,
+copies it to `C:\Program Files\VictusHub`, adds a Start menu entry and starts it
+at log-on.
+
+Or download `victushub.exe` from
+[Releases](https://github.com/CGhost1908/victus-hub/releases/latest) and run it.
+Turning on **Start with Windows** in Settings then installs it.
+
+The exe is not code signed, so Windows SmartScreen may warn about it
+(**More info → Run anyway**). It runs as administrator because the BIOS only
+accepts fan and power commands from an elevated program.
+
+### CPU temperature
+
+Needs the [PawnIO](https://pawnio.eu) driver (the install script offers it, or
+`winget install namazso.PawnIO`). Without it the BIOS chassis sensor is used.
+
+### OMEN Gaming Hub
+
+The app can give the OMEN key its own action (Settings). While OMEN Gaming Hub
+is installed, the key opens it as well, and both may fight over the fans. To
+remove it (it can be reinstalled from the Microsoft Store):
 
 ```powershell
 Get-AppxPackage AD2F1837.OMENCommandCenter | Remove-AppxPackage
 ```
 
-It can be installed again from the Microsoft Store.
+### Uninstall
 
-## Build and run
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/CGhost1908/victus-hub/main/install.ps1))) -Remove
+```
+
+Settings stay in `%APPDATA%\VictusHub`.
+
+## Hotkeys
+
+| Keys | Action |
+| --- | --- |
+| Alt + C | Performance bar |
+| Alt + X | Side panel |
+| Ctrl + Alt + F9 / F10 / F11 | Eco / Balanced / Performance |
+| Ctrl + Alt + F12 | Max fan |
+
+## Build
 
 ```powershell
 cargo test --lib                  # hardware-free logic
 cargo run --example preview       # every screen with sample data -> target/preview/*.png
-cargo build --release             # the app asks for admin rights (BIOS WMI)
-.\install.ps1                     # run elevated: install and start at log-on
+cargo build --release
+.\install.ps1                     # installs your build
 ```
 
-CPU temperature needs the [PawnIO](https://pawnio.eu) driver; without it the BIOS
-chassis sensor is used.
+Pushing a tag such as `v0.1.0` builds and publishes a release.
 
-## Layout
+| Path | Role |
+| --- | --- |
+| `src/view/` | screens: layout, widgets, painting |
+| `src/gdip.rs`, `src/layered.rs` | drawing and the see-through overlay windows |
+| `src/hub.rs`, `src/tray.rs`, `src/hud.rs`, `src/overlay.rs` | windows, tray, hotkeys |
+| `src/app.rs`, `src/config.rs` | state and saved settings |
+| `src/bios.rs`, `src/pawn.rs`, `src/sensors.rs` | hardware access |
 
-| Path | Role | Redesign? |
-| --- | --- | --- |
-| `src/view/` | screens: layout, widgets, painting | yes |
-| `src/gdip.rs` | drawing primitives | yes, extend as needed |
-| `src/text.rs` | every visible string (English) | yes |
-| `assets/`, `tools/make_assets.py` | logo and icons | yes |
-| `src/hub.rs`, `src/tray.rs` | window, scaling, tray, hotkeys | only if the design needs it |
-| `src/app.rs`, `src/command.rs` | state and user commands | keep behaviour |
-| `src/bios.rs`, `src/pawn.rs`, `src/sensors.rs`, `src/protocol.rs` | hardware access | do not change |
-
-A screen lists its clickable `Widget`s once; the same list drives drawing and
-clicks. The logical canvas is `view::WIDTH` x `view::HEIGHT` and is scaled per
-monitor.
-
-## Hardware facts
-
-- The keyboard is **single-zone**: one colour for all keys.
-- Fans are set in steps of 100 RPM; the BIOS drops manual levels after about two
-  minutes, so the app renews them.
-- A graphics mode switch needs a restart.
+Hardware notes: the keyboard is single-zone (one colour for all keys), fans are
+set in steps of 100 RPM, and a graphics mode switch needs a restart.
 
 ## Third party
 
 `assets/IntelMSR.bin` is from [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules),
 LGPL-2.1 (`assets/PawnIO-Modules-COPYING.txt`).
 
-Not affiliated with HP.
+Not affiliated with or endorsed by HP. HP, Victus and OMEN are trademarks of HP.

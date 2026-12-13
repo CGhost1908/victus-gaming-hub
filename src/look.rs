@@ -42,9 +42,9 @@ impl Background {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Border {
+    #[default]
     None,
     /// One accent line along an edge.
-    #[default]
     Line,
     /// A thin grey frame.
     Frame,
@@ -78,7 +78,7 @@ impl Default for Look {
         Look {
             background: Background::default(),
             border: Border::default(),
-            opacity: 85,
+            opacity: 30,
         }
     }
 }

@@ -136,7 +136,7 @@ fn main() {
     for screen in Screen::ALL {
         let name = format!("{folder}/{screen:?}.png");
         let size = (view::WIDTH, view::HEIGHT);
-        let app = sample(Theme::Blue, screen);
+        let app = sample(Theme::Fire, screen);
         render(&app, &name.replace('/', r"\"), size, view::paint);
     }
     let name = format!("{folder}/SidePanel.png").replace('/', r"\");

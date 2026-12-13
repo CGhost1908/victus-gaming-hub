@@ -140,11 +140,15 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             theme: Theme::default(),
-            mode: None,
+            mode: Some(Mode::Balanced),
             fan: FanControl::default(),
             curve: Curve::default(),
-            manual: [30, 30],
-            switches: Switch::PowerSync.bit() | Switch::Overlay.bit() | Switch::TrayIcon.bit(),
+            manual: [30, 25],
+            switches: Switch::PowerSync.bit()
+                | Switch::BatteryEco.bit()
+                | Switch::Overlay.bit()
+                | Switch::Hud.bit()
+                | Switch::TrayIcon.bit(),
             omen_key: OmenKey::default(),
             rainbow: false,
             hud: HudStyle::default(),
@@ -240,7 +244,12 @@ impl Config {
                 ..self
             },
             "mode" => Config {
-                mode: lookup(&MODES, value),
+                // "none" means leave the mode alone; a broken value changes nothing.
+                mode: if value == "none" {
+                    None
+                } else {
+                    lookup(&MODES, value).or(self.mode)
+                },
                 ..self
             },
             "fan" => Config {

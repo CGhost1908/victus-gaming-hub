@@ -53,9 +53,13 @@ pub struct PanelStyle {
 impl Default for PanelStyle {
     fn default() -> Self {
         PanelStyle {
-            sections: Section::ALL.iter().fold(0, |bits, s| bits | s.bit()),
+            // The quick switches are left out until asked for.
+            sections: Section::ALL
+                .iter()
+                .filter(|&&s| s != Section::Quick)
+                .fold(0, |bits, s| bits | s.bit()),
             side: Side::default(),
-            look: Look::default().with_opacity(100),
+            look: Look::default().with_opacity(80),
         }
     }
 }
