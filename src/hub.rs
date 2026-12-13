@@ -3,11 +3,15 @@
 use std::cell::{Cell, RefCell};
 
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+use windows::Win32::Graphics::Dwm::{
+    DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
+};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
-use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, Result, w};
 
@@ -18,13 +22,18 @@ use crate::app::{App, Command};
 use crate::gdip::{Canvas, Session};
 use crate::sampler::{Sampler, WM_SAMPLE};
 use crate::tray::{self, with_app};
+use crate::view::titlebar::{self, Caption};
 use crate::view::{self, Art};
 
 /// Retries a click that arrived while the app was inside a BIOS call.
 const TIMER_RETRY: usize = 1;
 const RETRY_MS: u32 = 30;
-const STYLE: WINDOW_STYLE =
-    WINDOW_STYLE(WS_OVERLAPPED.0 | WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0);
+/// No Windows frame: the view draws its own title bar.
+const STYLE: WINDOW_STYLE = WINDOW_STYLE(WS_POPUP.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0);
+/// Hairline around the window, as a COLORREF (blue, green, red).
+const EDGE_COLOR: u32 = 0x002E_2A2A;
+/// Not exported by the features in use.
+const WM_MOUSELEAVE: u32 = 0x02A3;
 
 /// Field order matters: images must be freed before the GDI+ session.
 struct Resources {
@@ -38,6 +47,7 @@ thread_local! {
     static DRAG: Cell<Option<usize>> = const { Cell::new(None) };
     static SAMPLER: RefCell<Option<Sampler>> = const { RefCell::new(None) };
     static PENDING: Cell<Option<LPARAM>> = const { Cell::new(None) };
+    static HOVER: Cell<Option<Caption>> = const { Cell::new(None) };
 }
 
 pub fn redraw() {
@@ -130,19 +140,30 @@ pub fn show() -> Result<()> {
         resize(window, None);
         set_window_icon(window, theme);
         WINDOW.set(window);
-        let dark = 1i32;
-        // Cosmetic only; older builds simply keep a light title bar.
-        let _ = DwmSetWindowAttribute(
-            window,
-            DWMWA_USE_IMMERSIVE_DARK_MODE,
-            (&raw const dark).cast(),
-            4,
-        );
+        set_frame(window);
         SAMPLER.set(Some(Sampler::start(window)));
         let _ = ShowWindow(window, SW_SHOW);
         let _ = SetForegroundWindow(window);
         Ok(())
     }
+}
+
+/// Rounded corners and a thin edge. Cosmetic: older builds keep square ones.
+unsafe fn set_frame(window: HWND) {
+    let corners = DWMWCP_ROUND;
+    let edge = EDGE_COLOR;
+    let _ = DwmSetWindowAttribute(
+        window,
+        DWMWA_WINDOW_CORNER_PREFERENCE,
+        (&raw const corners).cast(),
+        size_of_val(&corners) as u32,
+    );
+    let _ = DwmSetWindowAttribute(
+        window,
+        DWMWA_BORDER_COLOR,
+        (&raw const edge).cast(),
+        size_of_val(&edge) as u32,
+    );
 }
 
 /// Sizes the window for its monitor's DPI, never larger than the work area.
@@ -225,7 +246,9 @@ unsafe fn paint(window: HWND) {
     paint_buffered(window, view::WIDTH, |canvas| {
         RESOURCES.with_borrow(|resources| {
             let resources = resources.as_ref()?;
-            with_app(|app| view::paint(canvas, app, &resources.art))
+            with_app(|app| view::paint(canvas, app, &resources.art))?;
+            titlebar::paint(canvas, HOVER.get());
+            Some(())
         })
     });
 }
@@ -236,6 +259,49 @@ pub fn mouse(window: HWND, lparam: LPARAM, logical_width: i32) -> (f32, f32) {
     let x = f32::from(lparam.0 as u16 as i16);
     let y = f32::from((lparam.0 >> 16) as u16 as i16);
     (x / scale, y / scale)
+}
+
+/// Lets the empty part of the title bar drag the window.
+unsafe fn hit_test(window: HWND, lparam: LPARAM) -> LRESULT {
+    let mut point = POINT {
+        x: i32::from(lparam.0 as u16 as i16),
+        y: i32::from((lparam.0 >> 16) as u16 as i16),
+    };
+    // Fails only for a destroyed window.
+    let _ = ScreenToClient(window, &mut point);
+    let scale = scale_of(window, view::WIDTH);
+    let drags = titlebar::drags(point.x as f32 / scale, point.y as f32 / scale);
+    LRESULT(if drags { HTCAPTION } else { HTCLIENT } as isize)
+}
+
+fn set_hover(window: HWND, hovered: Option<Caption>) {
+    if HOVER.replace(hovered) != hovered {
+        redraw();
+    }
+    if hovered.is_some() {
+        let mut track = TRACKMOUSEEVENT {
+            cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+            dwFlags: TME_LEAVE,
+            hwndTrack: window,
+            dwHoverTime: 0,
+        };
+        // Without it the highlight would only clear on the next move.
+        let _ = unsafe { TrackMouseEvent(&mut track) };
+    }
+}
+
+fn press(window: HWND, button: Caption) {
+    HOVER.set(None);
+    match button {
+        // SAFETY: the window belongs to this thread.
+        Caption::Minimize => unsafe {
+            let _ = ShowWindow(window, SW_MINIMIZE);
+        },
+        // SAFETY: as above; posted so the click finishes first.
+        Caption::Close => unsafe {
+            let _ = PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0));
+        },
+    }
 }
 
 /// Switching the graphics mux needs a restart, so ask first.
@@ -256,6 +322,10 @@ fn confirmed(window: HWND, command: Command) -> bool {
 
 fn click(window: HWND, lparam: LPARAM) {
     let (x, y) = mouse(window, lparam, view::WIDTH);
+    if let Some(button) = titlebar::button_at(x, y) {
+        press(window, button);
+        return;
+    }
     let hit = with_app(|app| {
         let point = view::curve_point_at(app, x, y);
         let command = view::widgets(app)
@@ -317,9 +387,12 @@ unsafe extern "system" fn window_proc(
             resize(window, Some((suggested.left, suggested.top)));
         }
         WM_DISPLAYCHANGE => resize(window, None),
+        WM_NCHITTEST => return hit_test(window, lparam),
+        WM_MOUSELEAVE => set_hover(window, None),
         WM_MOUSEMOVE => {
+            let (x, y) = mouse(window, lparam, view::WIDTH);
+            set_hover(window, titlebar::button_at(x, y));
             if let Some(index) = DRAG.get() {
-                let (_, y) = mouse(window, lparam, view::WIDTH);
                 with_app(|app| {
                     let level = view::level_at(app, y);
                     app.config.curve = app.config.curve.with_point(index, level, app.fan_max);
@@ -339,6 +412,7 @@ unsafe extern "system" fn window_proc(
             WINDOW.set(HWND::default());
             DRAG.set(None);
             PENDING.set(None);
+            HOVER.set(None);
             SAMPLER.set(None);
             RESOURCES.set(None);
             with_app(App::release_gpu);

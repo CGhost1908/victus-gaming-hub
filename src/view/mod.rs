@@ -11,6 +11,7 @@ mod performance;
 mod settings;
 mod sidebar;
 mod system;
+pub mod titlebar;
 
 use victushub::config::Theme;
 use victushub::history::{HISTORY_LEN, History};
@@ -21,10 +22,10 @@ use crate::gdip::{Align, Canvas, Image, Rect, argb};
 pub use icons::Icon;
 
 pub const WIDTH: i32 = 1180;
-pub const HEIGHT: i32 = 606;
+pub const HEIGHT: i32 = 634;
 pub const SIDEBAR_W: f32 = 200.0;
 /// Screens are laid out in their own coordinates; this places them in the window.
-const ORIGIN: (f32, f32) = (SIDEBAR_W, -48.0);
+const ORIGIN: (f32, f32) = (SIDEBAR_W, -20.0);
 const MESSAGE: Rect = Rect::new(18.0, 634.0, 944.0, 18.0);
 
 pub const BACKGROUND: u32 = 0xFF1C_1C1E;
@@ -412,4 +413,5 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
         canvas.text(&app.message, MESSAGE, 11.5, MUTED, Align::Center);
     }
     canvas.translate(-ORIGIN.0, -ORIGIN.1);
+    titlebar::paint(canvas, None);
 }
