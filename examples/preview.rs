@@ -30,6 +30,7 @@ mod app {
         pub autostart: bool,
         pub panel_tab: bool,
         pub ask_mode: bool,
+        pub hovered_mode: Option<victushub::protocol::Mode>,
     }
 }
 
@@ -111,6 +112,7 @@ fn sample(theme: Theme, screen: Screen) -> app::App {
         autostart: true,
         panel_tab: false,
         ask_mode: false,
+        hovered_mode: None,
     }
 }
 
@@ -156,6 +158,7 @@ fn main() {
     let name = format!("{folder}/Welcome.png").replace('/', r"\\");
     let mut app = sample(Theme::Fire, Screen::Panel);
     app.ask_mode = true;
+    app.hovered_mode = Some(victushub::protocol::Mode::Eco);
     render(&app, &name, size, view::paint);
     let name = format!("{folder}/OverlayBare.png").replace('/', r"\\");
     let mut app = sample(Theme::Fire, Screen::Overlay);

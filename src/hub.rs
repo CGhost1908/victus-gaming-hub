@@ -286,11 +286,18 @@ unsafe fn hit_test(window: HWND, lparam: LPARAM) -> LRESULT {
     LRESULT(if drags { HTCAPTION } else { HTCLIENT } as isize)
 }
 
-fn set_hover(window: HWND, hovered: Option<Caption>) {
-    if HOVER.replace(hovered) != hovered {
+fn set_hover(window: HWND, hovered: Option<Caption>, point: Option<(f32, f32)>) {
+    let mode = with_app(|app| {
+        let mode = point.and_then(|(x, y)| view::hovered_mode(app, x, y));
+        let changed = app.hovered_mode != mode;
+        app.hovered_mode = mode;
+        (mode, changed)
+    });
+    let (mode, changed) = mode.unwrap_or_default();
+    if HOVER.replace(hovered) != hovered || changed {
         redraw();
     }
-    if hovered.is_some() {
+    if hovered.is_some() || mode.is_some() {
         let mut track = TRACKMOUSEEVENT {
             cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
             dwFlags: TME_LEAVE,
@@ -428,10 +435,10 @@ unsafe extern "system" fn window_proc(
         }
         WM_DISPLAYCHANGE => resize(window, None),
         WM_NCHITTEST => return hit_test(window, lparam),
-        WM_MOUSELEAVE => set_hover(window, None),
+        WM_MOUSELEAVE => set_hover(window, None, None),
         WM_MOUSEMOVE => {
             let (x, y) = mouse(window, lparam, view::WIDTH);
-            set_hover(window, titlebar::button_at(x, y));
+            set_hover(window, titlebar::button_at(x, y), Some((x, y)));
             if SLIDING.get() {
                 slide(x);
             }

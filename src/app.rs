@@ -47,8 +47,10 @@ pub struct App {
     pub autostart: bool,
     /// The Overlay screen shows the side panel's options.
     pub panel_tab: bool,
-    /// First start and no mode chosen yet: the dashboard asks for one.
+    /// No mode chosen yet: the window asks for one and shows nothing else.
     pub ask_mode: bool,
+    /// The choice under the pointer while asking.
+    pub hovered_mode: Option<Mode>,
     /// Where the rainbow effect is on the colour wheel, in degrees.
     hue: f32,
     /// Colour table reused by the rainbow effect.
@@ -71,7 +73,6 @@ impl App {
         let bios = Bios::connect()?;
         let path = config_path();
         // A missing file just means first start.
-        let first_start = !path.exists();
         let config = std::fs::read_to_string(&path)
             .map(|text| Config::parse(&text))
             .unwrap_or_default();
@@ -86,7 +87,8 @@ impl App {
             Text::NoPawnIo.get()
         };
         let mut app = App {
-            ask_mode: first_start && config.mode.is_none(),
+            ask_mode: config.mode.is_none(),
+            hovered_mode: None,
             graphics: bios.graphics_mode().ok(),
             backlight: bios.backlight_on().ok(),
             color: bios.keyboard_color().ok(),
@@ -256,11 +258,6 @@ impl App {
                 String::new()
             }
             Command::OpenApp | Command::CloseOverlay => String::new(),
-            // Saving the settings is what stops the question coming back.
-            Command::KeepMode => {
-                self.ask_mode = false;
-                String::new()
-            }
             Command::Feedback => {
                 let found = Found {
                     info: &self.monitor.info,

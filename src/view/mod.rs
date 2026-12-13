@@ -19,6 +19,7 @@ mod welcome;
 use victushub::config::Theme;
 use victushub::history::{HISTORY_LEN, History};
 use victushub::look::Border;
+use victushub::protocol::Mode;
 
 use crate::app::App;
 use crate::command::{Command, Screen};
@@ -161,7 +162,9 @@ pub fn swatch(rect: Rect, command: Command, rgb: [u8; 3], selected: bool) -> Wid
 
 /// Whether (x, y), in window units, is on the Overlay screen's slider.
 pub fn on_slider(app: &App, x: f32, y: f32) -> bool {
-    app.screen == Screen::Overlay && gaming::on_slider(app, x - ORIGIN.0, y - ORIGIN.1)
+    !app.ask_mode
+        && app.screen == Screen::Overlay
+        && gaming::on_slider(app, x - ORIGIN.0, y - ORIGIN.1)
 }
 
 /// What dragging the slider to `x` changes.
@@ -249,7 +252,6 @@ pub fn gauge(
 fn screen_widgets(app: &App) -> Vec<Widget> {
     let mut list = Vec::new();
     match app.screen {
-        Screen::Panel if app.ask_mode => welcome::widgets(app, &mut list),
         Screen::Panel => panel::widgets(app, &mut list),
         Screen::Hardware => hardware::widgets(app, &mut list),
         Screen::Performance => performance::widgets(app, &mut list),
@@ -263,6 +265,9 @@ fn screen_widgets(app: &App) -> Vec<Widget> {
 
 /// Every clickable area in window coordinates.
 pub fn widgets(app: &App) -> Vec<Widget> {
+    if app.ask_mode {
+        return welcome::widgets();
+    }
     let mut list = Vec::new();
     sidebar::widgets(app, &mut list);
     list.extend(screen_widgets(app).into_iter().map(|w| Widget {
@@ -274,7 +279,16 @@ pub fn widgets(app: &App) -> Vec<Widget> {
 
 /// Fan curve point under a window position.
 pub fn curve_point_at(app: &App, x: f32, y: f32) -> Option<usize> {
+    // Nothing hidden behind the question may be grabbed.
+    if app.ask_mode {
+        return None;
+    }
     performance::curve_point_at(app, x - ORIGIN.0, y - ORIGIN.1)
+}
+
+/// The choice under the pointer while the mode is being asked for.
+pub fn hovered_mode(app: &App, x: f32, y: f32) -> Option<Mode> {
+    app.ask_mode.then(|| welcome::mode_at(x, y)).flatten()
 }
 
 /// Fan level for a window height inside the curve graph.
@@ -522,6 +536,10 @@ fn paint_widget(canvas: &Canvas, app: &App, widget: &Widget) {
 
 pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
     canvas.clear(BACKGROUND);
+    if app.ask_mode {
+        welcome::paint(canvas, app);
+        return;
+    }
     sidebar::paint(canvas, app, art);
     let mut nav = Vec::new();
     sidebar::widgets(app, &mut nav);
@@ -530,7 +548,6 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
     }
     canvas.translate(ORIGIN.0, ORIGIN.1);
     match app.screen {
-        Screen::Panel if app.ask_mode => welcome::paint(canvas, app),
         Screen::Panel => panel::paint(canvas, app),
         Screen::Hardware => hardware::paint(canvas, app),
         Screen::Performance => performance::paint(canvas, app),

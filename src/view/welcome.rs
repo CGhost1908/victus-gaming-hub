@@ -1,57 +1,71 @@
-//! Asked once, on the first start: which performance mode to use. The BIOS
+//! Shown until a performance mode is chosen, and nothing else with it: the BIOS
 //! cannot be asked what it is set to, so nothing is changed until then.
 
 use victushub::protocol::Mode;
 use victushub::text::Text;
 
-use super::{Icon, MUTED, Style, TEXT, Widget, button, card};
+use super::{BUTTON, FAINT, Icon, MUTED, TEXT, WIDTH, Widget, hidden, icons};
 use crate::app::App;
 use crate::command::{Command, mode_text};
-use crate::gdip::{Align, Canvas, Rect};
+use crate::gdip::{Align, Canvas, Rect, argb};
 
-const CARD: Rect = Rect::new(18.0, 66.0, 944.0, 432.0);
-const MODES: [(Mode, Text); 3] = [
-    (Mode::Eco, Text::EcoNote),
-    (Mode::Balanced, Text::BalancedNote),
-    (Mode::Performance, Text::PerformanceNote),
+/// Each mode with its line of explanation and the colour it lights up in.
+const MODES: [(Mode, Text, u32); 3] = [
+    (Mode::Eco, Text::EcoNote, 0x4ADE80),
+    (Mode::Balanced, Text::BalancedNote, 0x38BDF8),
+    (Mode::Performance, Text::PerformanceNote, 0xF0283C),
 ];
-const KEEP: Rect = Rect::new(380.0, 432.0, 220.0, 38.0);
+const TILE_W: f32 = 300.0;
+const GAP: f32 = 30.0;
 
 fn tile(i: usize) -> Rect {
-    Rect::new(CARD.x + 28.0 + i as f32 * 302.0, 176.0, 284.0, 168.0)
+    let left = (WIDTH as f32 - 3.0 * TILE_W - 2.0 * GAP) / 2.0;
+    Rect::new(left + i as f32 * (TILE_W + GAP), 222.0, TILE_W, 250.0)
 }
 
-pub fn widgets(_app: &App, list: &mut Vec<Widget>) {
-    for (i, (mode, _)) in MODES.into_iter().enumerate() {
-        list.push(Widget {
-            rect: tile(i),
-            command: Command::Mode(mode),
-            style: Style::Tile {
-                label: mode_text(mode).get(),
-                icon: Icon::mode(mode),
-                active: false,
-            },
-        });
-    }
-    list.push(button(KEEP, Command::KeepMode, Text::KeepMode.get(), false));
+pub fn widgets() -> Vec<Widget> {
+    MODES
+        .into_iter()
+        .enumerate()
+        .map(|(i, (mode, ..))| hidden(tile(i), Command::Mode(mode)))
+        .collect()
+}
+
+/// The mode whose tile is under the pointer.
+pub fn mode_at(x: f32, y: f32) -> Option<Mode> {
+    MODES
+        .into_iter()
+        .enumerate()
+        .find(|&(i, _)| tile(i).contains(x, y))
+        .map(|(_, (mode, ..))| mode)
 }
 
 pub fn paint(canvas: &Canvas, app: &App) {
-    let accent = app.config.theme.colors().0;
-    card(canvas, CARD, Text::WelcomeTitle.get(), accent);
-    let question = Rect::new(CARD.x, 116.0, CARD.w, 30.0);
+    let question = Rect::new(0.0, 132.0, WIDTH as f32, 34.0);
     canvas.bold(
         Text::WelcomeQuestion.get(),
         question,
-        20.0,
+        22.0,
         TEXT,
         Align::Center,
     );
-    for (i, (_, note)) in MODES.into_iter().enumerate() {
-        let rect = tile(i);
-        let below = Rect::new(rect.x, rect.y + rect.h + 8.0, rect.w, 20.0);
-        canvas.text(note.get(), below, 12.0, MUTED, Align::Center);
+    for (i, (mode, note, color)) in MODES.into_iter().enumerate() {
+        let r = tile(i);
+        let hovered = app.hovered_mode == Some(mode);
+        let (fill, edge, width, ink) = if hovered {
+            (argb(color, 40), argb(color, 255), 2.0, argb(color, 255))
+        } else {
+            (BUTTON, FAINT, 1.0, TEXT)
+        };
+        canvas.fill(r, 10.0, fill);
+        canvas.outline(r, 10.0, edge, width);
+        // Icons are drawn for 16 px.
+        canvas.scaled((r.x + r.w / 2.0, r.y + 90.0), 3.2, || {
+            icons::draw(canvas, Icon::mode(mode), (0.0, 0.0), ink);
+        });
+        let name = Rect::new(r.x, r.y + 154.0, r.w, 28.0);
+        canvas.bold(mode_text(mode).get(), name, 19.0, ink, Align::Center);
+        let line = Rect::new(r.x, r.y + 188.0, r.w, 20.0);
+        canvas.text(note.get(), line, 12.5, MUTED, Align::Center);
     }
-    let later = Rect::new(CARD.x, 400.0, CARD.w, 20.0);
-    canvas.text(Text::WelcomeNote.get(), later, 11.5, MUTED, Align::Center);
 }
