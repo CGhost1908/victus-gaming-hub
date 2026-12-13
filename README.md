@@ -55,7 +55,7 @@ accepts fan and power commands from an elevated program.
 Needs the [PawnIO](https://pawnio.eu) driver (the install script offers it, or
 `winget install namazso.PawnIO`). Without it the BIOS chassis sensor is used.
 
-### OMEN Gaming Hub
+### Optional: remove HP's OMEN Gaming Hub
 
 The app can give the OMEN key its own action (Settings). While OMEN Gaming Hub
 is installed, the key opens it as well, and both may fight over the fans. To
@@ -64,14 +64,6 @@ remove it (it can be reinstalled from the Microsoft Store):
 ```powershell
 Get-AppxPackage AD2F1837.OMENCommandCenter | Remove-AppxPackage
 ```
-
-### Uninstall
-
-```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/CGhost1908/victus-hub/main/install.ps1))) -Remove
-```
-
-Settings stay in `%APPDATA%\VictusHub`.
 
 ## Hotkeys
 
@@ -103,6 +95,16 @@ Pushing a tag such as `v0.1.0` builds and publishes a release.
 
 Hardware notes: the keyboard is single-zone (one colour for all keys), fans are
 set in steps of 100 RPM, and a graphics mode switch needs a restart.
+
+## Uninstall Victus Gaming Hub
+
+Only if you no longer want **this** app. This does not touch OMEN Gaming Hub.
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/CGhost1908/victus-hub/main/install.ps1))) -Remove
+```
+
+Settings stay in `%APPDATA%\VictusHub`.
 
 ## License
 
