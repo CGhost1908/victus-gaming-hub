@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 $name = 'VictusHub'
 $target = Join-Path $env:ProgramFiles $name
 $exe = Join-Path $target 'victushub.exe'
+$shortcut = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Victus Gaming Hub.lnk'
 
 # 'VictusMod' is the earlier tray-only version.
 Stop-Process -Name victushub, victusmod -Force -ErrorAction SilentlyContinue
@@ -13,6 +14,7 @@ foreach ($old in 'VictusMod', $name) {
 $oldFolder = Join-Path $env:ProgramFiles 'VictusMod'
 if (Test-Path $oldFolder) { Remove-Item $oldFolder -Recurse -Force }
 if ($Remove) {
+    Remove-Item $shortcut -Force -ErrorAction SilentlyContinue
     Start-Sleep -Milliseconds 500
     if (Test-Path $target) { Remove-Item $target -Recurse -Force }
     return
@@ -22,6 +24,10 @@ if ($Remove) {
 New-Item -ItemType Directory -Force $target | Out-Null
 Start-Sleep -Milliseconds 500
 Copy-Item (Join-Path $PSScriptRoot 'target\release\victushub.exe') $exe -Force
+
+$link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+$link.TargetPath = $exe
+$link.Save()
 
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0

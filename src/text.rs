@@ -71,7 +71,6 @@ texts! {
     // Tray
     OpenHub: "Open app";
     MaxFan: "Max fan";
-    Exit: "Exit";
     TipMax: " + max fan";
     TipCurve: " + fan curve";
     TipManual: " + manual fan";
@@ -157,7 +156,7 @@ texts! {
     HudSwitch: "FPS and temperature bar (Alt + C)";
     Hud: "Performance bar";
     Rainbow: "Rainbow lighting";
-    TraySwitch: "Keep running in tray when closed";
+    TraySwitch: "Show tray icon";
     Overlay: "Overlay";
     HybridNote: "Intel drives the screen, NVIDIA joins in games. Longer battery life.";
     DiscreteNote: "NVIDIA drives the screen directly. More FPS, less delay, more power.";

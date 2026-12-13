@@ -15,7 +15,6 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, Result, w};
 
-use victushub::config::Switch;
 use victushub::layout::fit_scale;
 use victushub::text::Text;
 
@@ -434,11 +433,6 @@ unsafe extern "system" fn window_proc(
                 with_app(App::commit_curve);
                 redraw();
             }
-        }
-        // Without the tray setting, closing the window ends the app.
-        WM_CLOSE if with_app(|app| app.config.is_on(Switch::KeepInTray)) == Some(false) => {
-            let _ = DestroyWindow(window);
-            tray::exit();
         }
         WM_DESTROY => {
             WINDOW.set(HWND::default());

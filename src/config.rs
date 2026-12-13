@@ -55,8 +55,8 @@ pub enum Switch {
     Overlay,
     /// The performance bar in the top corner.
     Hud,
-    /// Closing the window leaves the app running in the tray.
-    KeepInTray,
+    /// The icon beside the clock; the app runs with or without it.
+    TrayIcon,
 }
 
 impl Switch {
@@ -67,7 +67,7 @@ impl Switch {
         Switch::BatteryLightOff,
         Switch::Overlay,
         Switch::Hud,
-        Switch::KeepInTray,
+        Switch::TrayIcon,
     ];
 
     fn key(self) -> &'static str {
@@ -78,7 +78,7 @@ impl Switch {
             Switch::BatteryLightOff => "battery_light_off",
             Switch::Overlay => "overlay",
             Switch::Hud => "hud",
-            Switch::KeepInTray => "keep_in_tray",
+            Switch::TrayIcon => "tray_icon",
         }
     }
 
@@ -138,7 +138,7 @@ impl Default for Config {
             fan: FanControl::default(),
             curve: Curve::default(),
             manual: [30, 30],
-            switches: Switch::PowerSync.bit() | Switch::Overlay.bit() | Switch::KeepInTray.bit(),
+            switches: Switch::PowerSync.bit() | Switch::Overlay.bit() | Switch::TrayIcon.bit(),
             omen_key: OmenKey::default(),
             rainbow: false,
         }

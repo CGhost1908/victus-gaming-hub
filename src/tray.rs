@@ -46,7 +46,6 @@ const MENU_MAX_FAN: usize = 4;
 const MENU_OPEN: usize = 5;
 const TIMER_RAINBOW: usize = 3;
 const RAINBOW_MS: u32 = 150;
-const MENU_EXIT: usize = 6;
 const MENU_OVERLAY: usize = 7;
 const MENU_HUD: usize = 8;
 
@@ -103,12 +102,19 @@ pub fn window_icon(theme: Theme) -> HICON {
     })
 }
 
-fn update_tray(action: NOTIFY_ICON_MESSAGE) {
-    let Some((mode, fan, theme)) =
-        with_app(|app| (app.config.mode, app.config.fan, app.config.theme))
-    else {
+/// Adds, refreshes or removes the icon to match the settings.
+fn update_tray() {
+    let Some((mode, fan, theme, shown)) = with_app(|app| {
+        let config = app.config;
+        let shown = config.is_on(Switch::TrayIcon);
+        (config.mode, config.fan, config.theme, shown)
+    }) else {
         return;
     };
+    if !shown {
+        remove_tray(MAIN.get());
+        return;
+    }
     let fan = match fan {
         FanControl::Auto => "",
         FanControl::Max => Text::TipMax.get(),
@@ -130,18 +136,31 @@ fn update_tray(action: NOTIFY_ICON_MESSAGE) {
     for (slot, unit) in data.szTip.iter_mut().zip(tip.encode_utf16().take(limit)) {
         *slot = unit;
     }
-    // The shell copies the icon. Add fails only while Explorer is not ready,
-    // and TaskbarCreated retries it.
+    // The shell copies the icon. Both calls fail only while Explorer is not
+    // ready, and TaskbarCreated retries.
     unsafe {
-        let _ = Shell_NotifyIconW(action, &data);
+        if !Shell_NotifyIconW(NIM_MODIFY, &data).as_bool() {
+            let _ = Shell_NotifyIconW(NIM_ADD, &data);
+        }
         let _ = DestroyIcon(data.hIcon);
     }
+}
+
+fn remove_tray(window: HWND) {
+    let data = NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: window,
+        uID: 1,
+        ..Default::default()
+    };
+    // Fails when there is no icon to remove.
+    let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &data) };
 }
 
 /// Runs a command and refreshes everything that shows the state.
 pub fn execute(command: Command) -> Option<String> {
     let text = with_app(|app| app.run(command))?;
-    update_tray(NIM_MODIFY);
+    update_tray();
     hub::redraw();
     overlay::redraw();
     sync_overlay_hotkey();
@@ -223,12 +242,6 @@ pub fn open_hub() {
     }
 }
 
-/// Ends the app.
-pub fn exit() {
-    // SAFETY: the main window belongs to this thread. Fails only if it is gone.
-    let _ = unsafe { DestroyWindow(MAIN.get()) };
-}
-
 fn menu_command(choice: usize) {
     match choice {
         MENU_ECO => execute_with_notice(Command::Mode(Mode::Eco)),
@@ -255,7 +268,6 @@ fn menu_command(choice: usize) {
                 error_box(&error.to_string());
             }
         }
-        MENU_EXIT => exit(),
         _ => {}
     }
 }
@@ -317,8 +329,6 @@ fn show_menu(window: HWND) {
         }
         let max_item = item(Text::MaxFan, "Ctrl+Alt+F12");
         add(check(max_fan), MENU_MAX_FAN, &max_item);
-        add(MF_SEPARATOR, 0, "");
-        add(MF_STRING, MENU_EXIT, Text::Exit.get());
 
         let mut cursor = POINT::default();
         let _ = GetCursorPos(&mut cursor);
@@ -368,16 +378,10 @@ unsafe extern "system" fn main_proc(
             hub::destroy();
             let _ = hud::sync(false);
             with_app(|app| app.shutdown());
-            let data = NOTIFYICONDATAW {
-                cbSize: size_of::<NOTIFYICONDATAW>() as u32,
-                hWnd: window,
-                uID: 1,
-                ..Default::default()
-            };
-            let _ = Shell_NotifyIconW(NIM_DELETE, &data);
+            remove_tray(window);
             PostQuitMessage(0);
         }
-        _ if message == TASKBAR_CREATED.get() => update_tray(NIM_ADD),
+        _ if message == TASKBAR_CREATED.get() => update_tray(),
         _ => return DefWindowProcW(window, message, wparam, lparam),
     }
     LRESULT(0)
@@ -457,6 +461,9 @@ pub fn run(open_window: bool) -> Result<()> {
     unsafe {
         let _mutex = CreateMutexW(None, true, w!("Local\\VictusHub"))?;
         if GetLastError() == ERROR_ALREADY_EXISTS {
+            if !open_window {
+                return Ok(());
+            }
             let running = FindWindowW(w!("VictusHubTray"), None)?;
             return PostMessageW(Some(running), WM_OPEN, WPARAM(0), LPARAM(0));
         }
@@ -489,7 +496,7 @@ pub fn run(open_window: bool) -> Result<()> {
         for message in [TASKBAR_CREATED.get(), WM_TRAY] {
             let _ = ChangeWindowMessageFilterEx(window, message, MSGFLT_ALLOW, None);
         }
-        update_tray(NIM_ADD);
+        update_tray();
 
         let keys = [
             (MENU_ECO, VK_F9),

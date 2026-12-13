@@ -42,7 +42,7 @@ const SHOWN: [Switch; 5] = [
     Switch::PowerSync,
     Switch::Overlay,
     Switch::Hud,
-    Switch::KeepInTray,
+    Switch::TrayIcon,
 ];
 /// "Start with Windows" takes the cell after them.
 const AUTOSTART_CELL: usize = SHOWN.len();
