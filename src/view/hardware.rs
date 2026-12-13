@@ -12,11 +12,12 @@ use crate::gdip::{Align, Canvas, Rect, argb};
 const SCHEMATIC: Rect = Rect::new(18.0, 66.0, 944.0, 384.0);
 const PANEL: Rect = Rect::new(18.0, 462.0, 944.0, 168.0);
 
-/// Laptop chassis inside the schematic card.
+/// Laptop chassis inside the schematic card (centered at x = 490.0).
 const BODY: Rect = Rect::new(224.0, 82.0, 532.0, 352.0);
+const CENTER_X: f32 = 490.0;
 
-/// Fan centres in logical coordinates: 0 = CPU fan (right), 1 = GPU fan (left).
-const FANS: [(f32, f32); 2] = [(674.0, 184.0), (304.0, 184.0)];
+/// Fan centres mirror-symmetric around `CENTER_X`: 0 = CPU fan (right), 1 = GPU fan (left).
+const FANS: [(f32, f32); 2] = [(CENTER_X + 184.0, 184.0), (CENTER_X - 184.0, 184.0)];
 const FAN_R: f32 = 44.0;
 
 const BOX_W: f32 = 148.0;
@@ -118,24 +119,24 @@ fn paint_fan(canvas: &Canvas, app: &App, fan: usize, accent: u32) {
         .rpm
         .is_some_and(|(c, g)| [c, g][fan] > 0);
 
-    // Angled blower shroud housing (matches Victus 16 photo)
+    // Symmetric blueprint blower shroud housing
     let shroud = if fan == 1 {
         // GPU fan (left)
         vec![
-            (cx - 50.0, cy + 44.0),
-            (cx - 52.0, cy - 58.0),
-            (cx + 38.0, cy - 58.0),
-            (cx + 50.0, cy - 10.0),
-            (cx + 46.0, cy + 44.0),
+            (cx - 48.0, cy + 46.0),
+            (cx - 50.0, cy - 58.0),
+            (cx + 42.0, cy - 58.0),
+            (cx + 50.0, cy - 12.0),
+            (cx + 48.0, cy + 46.0),
         ]
     } else {
-        // CPU fan (right)
+        // CPU fan (right, exact mirror)
         vec![
-            (cx - 46.0, cy + 44.0),
-            (cx - 50.0, cy - 10.0),
-            (cx - 38.0, cy - 58.0),
-            (cx + 52.0, cy - 58.0),
-            (cx + 50.0, cy + 44.0),
+            (cx + 48.0, cy + 46.0),
+            (cx + 50.0, cy - 58.0),
+            (cx - 42.0, cy - 58.0),
+            (cx - 50.0, cy - 12.0),
+            (cx - 48.0, cy + 46.0),
         ]
     };
     canvas.polygon(&shroud, 0xFF14_1922);
@@ -235,104 +236,73 @@ fn paint_board(canvas: &Canvas, app: &App, colors: (u32, u32)) {
     canvas.fill(pcb, 6.0, PCB_BLUE);
     canvas.outline(pcb, 6.0, PCB_EDGE, 1.2);
 
-    // Top Heatsink Fin Arrays
-    paint_heatsink(canvas, Rect::new(244.0, 92.0, 138.0, 20.0));
-    paint_heatsink(canvas, Rect::new(594.0, 92.0, 142.0, 20.0));
+    // Top Heatsink Fin Arrays (mirror-symmetric around CENTER_X)
+    paint_heatsink(canvas, Rect::new(CENTER_X - 246.0, 92.0, 138.0, 20.0));
+    paint_heatsink(canvas, Rect::new(CENTER_X + 108.0, 92.0, 138.0, 20.0));
 
-    // Fans (behind heatpipes where pipes sweep over)
+    // Fans (mirror-symmetric)
     paint_fan(canvas, app, 1, colors.0);
     paint_fan(canvas, app, 0, colors.0);
 
-    // 1:1 Victus 16-r0xxx Heatpipes:
-    // 1) Upper parallel pipe across both heatsinks, beneath GPU/CPU blocks
+    // Symmetric blueprint copper heatpipes (mirror-symmetric around CENTER_X)
     paint_heatpipe(
         canvas,
         &[
-            (254.0, 105.0),
-            (334.0, 105.0),
-            (378.0, 152.0),
-            (485.0, 152.0),
-            (574.0, 152.0),
-            (618.0, 105.0),
-            (724.0, 105.0),
+            (CENTER_X - 236.0, 105.0),
+            (CENTER_X - 154.0, 105.0),
+            (CENTER_X - 110.0, 156.0),
+            (CENTER_X, 156.0),
+            (CENTER_X + 110.0, 156.0),
+            (CENTER_X + 154.0, 105.0),
+            (CENTER_X + 236.0, 105.0),
         ],
         8.0,
     );
-    // 2) Lower parallel pipe across both heatsinks
     paint_heatpipe(
         canvas,
         &[
-            (254.0, 116.0),
-            (324.0, 116.0),
-            (368.0, 165.0),
-            (485.0, 165.0),
-            (584.0, 165.0),
-            (628.0, 116.0),
-            (724.0, 116.0),
+            (CENTER_X - 236.0, 117.0),
+            (CENTER_X - 166.0, 117.0),
+            (CENTER_X - 120.0, 169.0),
+            (CENTER_X, 169.0),
+            (CENTER_X + 120.0, 169.0),
+            (CENTER_X + 166.0, 117.0),
+            (CENTER_X + 236.0, 117.0),
         ],
         8.0,
-    );
-    // 3) 3rd pipe running below coldplates and wrapping around the bottom of the right fan
-    paint_heatpipe(
-        canvas,
-        &[
-            (416.0, 177.0),
-            (500.0, 177.0),
-            (586.0, 177.0),
-            (626.0, 224.0),
-            (682.0, 238.0),
-            (726.0, 220.0),
-        ],
-        7.0,
     );
 
-    // GPU Coldplate (upper-left-center, side-by-side with CPU)
-    let gpu_plate = Rect::new(392.0, 104.0, 88.0, 44.0);
-    canvas.fill(gpu_plate, 4.0, 0xFF16_1B24);
+    // Parallel GPU & CPU Coldplates (exact same size & Y, mirror-symmetric around CENTER_X)
+    let gpu_plate = Rect::new(CENTER_X - 96.0, 104.0, 90.0, 44.0);
+    canvas.fill(gpu_plate, 4.0, 0xFF14_1922);
     canvas.outline(gpu_plate, 4.0, 0xFF33_4155, 1.2);
-    let gpu_die = Rect::new(418.0, 114.0, 36.0, 24.0);
+    let gpu_die = Rect::new(gpu_plate.x + 27.0, gpu_plate.y + 10.0, 36.0, 24.0);
     canvas.fill(gpu_die, 3.0, 0xFF1D_4ED8);
     canvas.outline(gpu_die, 3.0, 0xFF60_A5FA, 1.0);
     canvas.bold("GPU", gpu_die, 9.0, TEXT, Align::Center);
 
-    // CPU Coldplate (upper-right-center, side-by-side with GPU)
-    let cpu_plate = Rect::new(484.0, 102.0, 94.0, 46.0);
-    canvas.fill(cpu_plate, 4.0, 0xFF16_1B24);
+    let cpu_plate = Rect::new(CENTER_X + 6.0, 104.0, 90.0, 44.0);
+    canvas.fill(cpu_plate, 4.0, 0xFF14_1922);
     canvas.outline(cpu_plate, 4.0, 0xFF33_4155, 1.2);
-    let cpu_die = Rect::new(514.0, 113.0, 34.0, 24.0);
+    let cpu_die = Rect::new(cpu_plate.x + 27.0, cpu_plate.y + 10.0, 36.0, 24.0);
     canvas.fill(cpu_die, 3.0, 0xFF0E_3A5F);
     canvas.outline(cpu_die, 3.0, argb(colors.0, 220), 1.0);
     canvas.bold("CPU", cpu_die, 9.0, TEXT, Align::Center);
 
-    // Dual Green SODIMM RAM Modules (left-center, right of GPU fan)
+    // Dual Green SODIMM RAM Modules (centered, clean without labels)
     for idx in 0..2 {
-        let ry = 194.0 + idx as f32 * 38.0;
-        let ram = Rect::new(394.0, ry, 122.0, 30.0);
+        let ry = 196.0 + idx as f32 * 36.0;
+        let ram = Rect::new(CENTER_X - 66.0, ry, 132.0, 28.0);
         canvas.fill(ram, 3.0, RAM_GREEN);
         canvas.outline(ram, 3.0, RAM_EDGE, 1.0);
         for chip in 0..4 {
-            let cx = ram.x + 10.0 + chip as f32 * 26.0;
-            canvas.fill(Rect::new(cx, ram.y + 5.0, 16.0, 20.0), 1.5, 0xFF0D_1C14);
+            let cx = ram.x + 12.0 + chip as f32 * 28.0;
+            canvas.fill(Rect::new(cx, ram.y + 5.0, 18.0, 18.0), 1.5, 0xFF0D_1C14);
         }
-        canvas.fill(
-            Rect::new(ram.x + 26.0, ram.y + 9.0, 70.0, 12.0),
-            1.5,
-            0xFFD8_E0E8,
-        );
     }
 
-    // Angled Wi-Fi M.2 Card (between RAM and right fan)
-    let wifi = [
-        (556.0, 222.0),
-        (580.0, 236.0),
-        (566.0, 260.0),
-        (542.0, 246.0),
-    ];
-    canvas.polygon(&wifi, 0xFF1B_4D3E);
-    canvas.polygon_outline(&wifi, 0xFF34_D399, 0.8);
-
     // Single Silver M.2 SSD (bottom-right, above battery)
-    let ssd = Rect::new(598.0, 266.0, 136.0, 30.0);
+    let ssd = Rect::new(CENTER_X + 108.0, 266.0, 136.0, 28.0);
     canvas.fill(ssd, 3.0, SSD_SILVER);
     canvas.outline(ssd, 3.0, SSD_EDGE, 1.0);
     canvas.bold("NVMe C:", ssd, 9.5, 0xFF0F_172A, Align::Center);
@@ -543,7 +513,7 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
         accent,
     );
 
-    // Right 2: Memory (routed cleanly below SSD to bottom of RAM)
+    // Right 2: Memory (routed cleanly below SSD to bottom of centered RAM)
     let (used, total) = r.memory;
     let r_r2 = label_box(false, 2);
     paint_callout(
@@ -555,8 +525,8 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
             sub: &format!("/ {:.1} GB", gib(total)),
             points: &[
                 (r_r2.x, r_r2.y + r_r2.h / 2.0),
-                (546.0, r_r2.y + r_r2.h / 2.0),
-                (506.0, 262.0),
+                (574.0, r_r2.y + r_r2.h / 2.0),
+                (538.0, 260.0),
             ],
             selected: false,
         },
