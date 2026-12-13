@@ -14,6 +14,7 @@ mod settings;
 mod sidebar;
 mod system;
 pub mod titlebar;
+mod welcome;
 
 use victushub::config::Theme;
 use victushub::history::{HISTORY_LEN, History};
@@ -248,6 +249,7 @@ pub fn gauge(
 fn screen_widgets(app: &App) -> Vec<Widget> {
     let mut list = Vec::new();
     match app.screen {
+        Screen::Panel if app.ask_mode => welcome::widgets(app, &mut list),
         Screen::Panel => panel::widgets(app, &mut list),
         Screen::Hardware => hardware::widgets(app, &mut list),
         Screen::Performance => performance::widgets(app, &mut list),
@@ -528,6 +530,7 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
     }
     canvas.translate(ORIGIN.0, ORIGIN.1);
     match app.screen {
+        Screen::Panel if app.ask_mode => welcome::paint(canvas, app),
         Screen::Panel => panel::paint(canvas, app),
         Screen::Hardware => hardware::paint(canvas, app),
         Screen::Performance => performance::paint(canvas, app),

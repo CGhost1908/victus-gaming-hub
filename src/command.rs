@@ -68,6 +68,8 @@ pub enum Command {
     /// Handled by the overlay window itself.
     OpenApp,
     CloseOverlay,
+    /// First start: leave the performance mode as the laptop has it.
+    KeepMode,
     /// Open the filled-in device report in the browser.
     Feedback,
 }

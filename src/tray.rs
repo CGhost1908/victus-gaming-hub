@@ -536,7 +536,9 @@ pub fn run(open_window: bool) -> Result<()> {
         sync_overlay_hotkey();
         sync_rainbow();
         SetTimer(Some(window), TIMER_UPKEEP, UPKEEP_MS, None);
-        if open_window {
+        // A first start shows the window even from the installer's `--tray`,
+        // to ask for the performance mode.
+        if open_window || with_app(|app| app.ask_mode) == Some(true) {
             open_hub();
         } else {
             let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);

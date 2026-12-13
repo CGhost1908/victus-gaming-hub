@@ -29,6 +29,7 @@ mod app {
         pub selected_fan: usize,
         pub autostart: bool,
         pub panel_tab: bool,
+        pub ask_mode: bool,
     }
 }
 
@@ -109,6 +110,7 @@ fn sample(theme: Theme, screen: Screen) -> app::App {
         selected_fan: 0,
         autostart: true,
         panel_tab: false,
+        ask_mode: false,
     }
 }
 
@@ -150,6 +152,10 @@ fn main() {
     let size = (view::WIDTH, view::HEIGHT);
     let mut app = sample(Theme::Fire, Screen::Overlay);
     app.panel_tab = true;
+    render(&app, &name, size, view::paint);
+    let name = format!("{folder}/Welcome.png").replace('/', r"\\");
+    let mut app = sample(Theme::Fire, Screen::Panel);
+    app.ask_mode = true;
     render(&app, &name, size, view::paint);
     let name = format!("{folder}/OverlayBare.png").replace('/', r"\\");
     let mut app = sample(Theme::Fire, Screen::Overlay);

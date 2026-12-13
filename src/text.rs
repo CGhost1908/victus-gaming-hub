@@ -146,6 +146,13 @@ texts! {
     Unknown: "Unknown";
     // Settings
     ThemeTitle: "THEME";
+    WelcomeTitle: "WELCOME";
+    WelcomeQuestion: "Which performance mode should your laptop use?";
+    EcoNote: "Quieter and cooler, longer on battery";
+    BalancedNote: "Everyday use and most games";
+    PerformanceNote: "Full power, louder fans";
+    WelcomeNote: "You can change it any time under Performance, or with Ctrl + Alt + F9, F10 and F11.";
+    KeepMode: "Keep current";
     Feedback: "Send feedback";
     FeedbackNote: "Opens a GitHub issue with your laptop's details filled in. You see it before sending; the app sends nothing.";
     FeedbackOpened: "Report opened in your browser";
