@@ -3,13 +3,13 @@
 use std::time::Instant;
 
 use crate::bios::Bios;
-use crate::pawn::CpuSensor;
+use crate::pawn::Driver;
 use crate::readings::{Battery, Histories, Info, Readings, Snapshot};
 use crate::sensors::{self, Gpu};
 
 pub struct Monitor {
     gpu: Option<Gpu>,
-    cpu: Option<CpuSensor>,
+    cpu: Driver,
     sample_times: (u64, u64),
     network: Option<((u64, u64), Instant)>,
     pub readings: Readings,
@@ -38,7 +38,7 @@ impl Monitor {
         };
         Monitor {
             gpu: None,
-            cpu: CpuSensor::open(),
+            cpu: Driver::new(),
             sample_times: sensors::cpu_times(),
             network: None,
             readings: Readings {
@@ -88,7 +88,7 @@ impl Monitor {
         self.sample_times = now;
         let cpu = self
             .cpu
-            .as_mut()
+            .sensor()
             .map(|sensor| sensor.sample(true))
             .unwrap_or_default();
         let gpu = self.gpu().and_then(Gpu::read);
@@ -131,7 +131,7 @@ impl Monitor {
 
 /// The few sensors the fan curve needs, owned by the UI thread.
 pub struct CurveSensors {
-    cpu: Option<CpuSensor>,
+    cpu: Driver,
     gpu: Option<Gpu>,
     times: (u64, u64),
 }
@@ -139,14 +139,15 @@ pub struct CurveSensors {
 impl CurveSensors {
     pub fn new() -> CurveSensors {
         CurveSensors {
-            cpu: CpuSensor::open(),
+            cpu: Driver::new(),
             gpu: None,
             times: sensors::cpu_times(),
         }
     }
 
-    pub fn has_cpu_sensor(&self) -> bool {
-        self.cpu.is_some()
+    /// Looks for the driver again if it was missing.
+    pub fn has_cpu_sensor(&mut self) -> bool {
+        self.cpu.sensor().is_some()
     }
 
     /// (temperature, load). The load is 0 when the real CPU temperature is
@@ -157,7 +158,7 @@ impl CurveSensors {
         self.times = now;
         let package = self
             .cpu
-            .as_mut()
+            .sensor()
             .and_then(|sensor| sensor.sample(false).package);
         if self.gpu.is_none() {
             self.gpu = Gpu::open();
