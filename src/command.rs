@@ -70,6 +70,8 @@ pub enum Command {
     CloseOverlay,
     /// Open the filled-in device report in the browser.
     Feedback,
+    /// Opens the PawnIO website; the user installs the driver themselves.
+    GetPawnIo,
 }
 
 pub fn mode_text(mode: Mode) -> Text {

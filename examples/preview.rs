@@ -30,6 +30,7 @@ mod app {
         pub autostart: bool,
         pub panel_tab: bool,
         pub ask_mode: bool,
+        pub pawnio_missing: bool,
         pub hovered_mode: Option<victushub::protocol::Mode>,
     }
 }
@@ -112,6 +113,7 @@ fn sample(theme: Theme, screen: Screen) -> app::App {
         autostart: true,
         panel_tab: false,
         ask_mode: false,
+        pawnio_missing: false,
         hovered_mode: None,
     }
 }
@@ -161,6 +163,13 @@ fn main() {
     let size = (view::WIDTH, view::HEIGHT);
     let mut app = sample(Theme::Fire, Screen::Overlay);
     app.panel_tab = true;
+    render(&app, &name, size, view::paint);
+    let name = format!("{folder}/NoPawnIo.png").replace('/', r"\\");
+    let mut app = sample(Theme::Fire, Screen::Panel);
+    app.pawnio_missing = true;
+    app.monitor.readings.cpu.package = None;
+    app.monitor.readings.cpu.cores.clear();
+    let size = (view::WIDTH, view::HEIGHT);
     render(&app, &name, size, view::paint);
     let name = format!("{folder}/Welcome.png").replace('/', r"\\");
     let mut app = sample(Theme::Fire, Screen::Panel);

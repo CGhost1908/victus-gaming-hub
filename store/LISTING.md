@@ -7,7 +7,7 @@ Small, offline fan, performance and keyboard light control for HP Victus laptops
 ## Description
 
 For HP Victus laptops only. CPU temperature from the processor itself needs the
-separate, optional PawnIO driver, which this app does not install; without it a
+separate, optional PawnIO driver, which is not included; without it a
 chassis sensor is shown.
 
 Amber Gaming Hub is a small, open-source control panel for HP Victus laptops:
@@ -63,6 +63,7 @@ prompt when starting it.
   deletes itself at the next logon after the app is uninstalled.
 - Optional dependency: the third-party PawnIO driver (https://pawnio.eu), used
   only to read CPU temperature, clock and power if the user has installed it
-  themselves. The package neither contains nor installs or offers it.
+  themselves. The package neither contains nor installs it. When it is missing,
+  a button on the Dashboard opens the PawnIO website in the browser.
 - The app makes no network connections.
 - Source code: https://github.com/CGhost1908/victus-gaming-hub/tree/store

@@ -22,6 +22,14 @@ const QUICK: Rect = Rect::new(18.0, 392.0, 444.0, 238.0);
 const CORES: Rect = Rect::new(474.0, 392.0, 488.0, 238.0);
 
 pub fn widgets(app: &App, list: &mut Vec<Widget>) {
+    if offers_pawnio(app) {
+        list.push(button(
+            PAWNIO,
+            Command::GetPawnIo,
+            Text::GetPawnIo.get(),
+            false,
+        ));
+    }
     let modes = [
         (Mode::Eco, Text::Eco.get()),
         (Mode::Balanced, Text::Balanced.get()),
@@ -307,9 +315,23 @@ pub fn graphics_label(mode: Option<u8>) -> &'static str {
     }
 }
 
+const PAWNIO: Rect = Rect::new(CORES.x + 104.0, CORES.y + 122.0, CORES.w - 208.0, 38.0);
+
+/// The driver reads Intel processors only, so only they are offered it.
+fn offers_pawnio(app: &App) -> bool {
+    app.pawnio_missing && app.monitor.info.cpu.contains("Intel")
+}
+
 fn paint_cores(canvas: &Canvas, app: &App, colors: (u32, u32)) {
     card(canvas, CORES, Text::CoreTemps.get(), colors.0);
     let cores = &app.monitor.readings.cpu.cores;
+    if offers_pawnio(app) {
+        for (note, y) in [(Text::PawnIoNote, 78.0), (Text::PawnIoRestart, 172.0)] {
+            let rect = Rect::new(CORES.x + 14.0, CORES.y + y, CORES.w - 28.0, 20.0);
+            canvas.text(note.get(), rect, 12.0, MUTED, Align::Center);
+        }
+        return;
+    }
     if cores.is_empty() {
         let note = Text::NoCores.get();
         let rect = Rect::new(CORES.x + 14.0, CORES.y + 105.0, CORES.w - 28.0, 20.0);

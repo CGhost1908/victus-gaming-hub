@@ -49,6 +49,16 @@ fn failed(error: std::io::Error) -> Error {
     Error::new(E_FAIL, error.to_string())
 }
 
+/// Opens a page in the user's browser, through Explorer so that it does not
+/// run as administrator.
+pub fn website(url: &str) -> Result<()> {
+    std::process::Command::new(windows_folder().join("explorer.exe"))
+        .arg(url)
+        .spawn()
+        .map_err(failed)?;
+    Ok(())
+}
+
 /// Writes a shortcut into `folder` and lets Explorer open it. Explorer runs
 /// without administrator rights, so the browser does not inherit ours.
 pub fn open(found: &Found, folder: &Path) -> Result<()> {

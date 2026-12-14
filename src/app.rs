@@ -47,6 +47,8 @@ pub struct App {
     pub autostart: bool,
     /// The Overlay screen shows the side panel's options.
     pub panel_tab: bool,
+    /// The driver behind the processor's own readings was not found.
+    pub pawnio_missing: bool,
     /// No mode chosen yet: the window asks for one and shows nothing else.
     pub ask_mode: bool,
     /// The choice under the pointer while asking.
@@ -92,6 +94,7 @@ impl App {
         };
         let mut app = App {
             ask_mode: config.mode.is_none(),
+            pawnio_missing: !sensors.has_cpu_sensor(),
             hovered_mode: None,
             graphics: bios.graphics_mode().ok(),
             backlight: bios.backlight_on().ok(),
@@ -262,6 +265,10 @@ impl App {
                 String::new()
             }
             Command::OpenApp | Command::CloseOverlay => String::new(),
+            Command::GetPawnIo => {
+                feedback::website("https://pawnio.eu")?;
+                String::new()
+            }
             Command::Feedback => {
                 let found = Found {
                     info: &self.monitor.info,
