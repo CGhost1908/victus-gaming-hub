@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use windows::core::Result;
 
+use victushub::brand;
 use victushub::config::{Config, FanControl, Switch};
 use victushub::curve::LEVEL_MIN;
 use victushub::protocol::{FAN_LEVEL_CEILING, Mode};
@@ -184,14 +185,24 @@ impl App {
             Command::Screen(_) | Command::OverlayTab(_) => String::new(),
             Command::Mode(mode) => {
                 self.set_mode(mode)?;
-                self.ask_mode = false;
+                let first_answer = std::mem::replace(&mut self.ask_mode, false);
                 self.config = Config {
                     mode: Some(mode),
                     ..self.config
                 };
                 // A mode switch can reset the fans, so put the choice back.
                 self.reapply_fan()?;
-                mode_text(mode).get().into()
+                // The mode is chosen either way, so a failure is only reported.
+                let failure = (first_answer && brand::AUTOSTART_ON_FIRST_START)
+                    .then(autostart::enable)
+                    .and_then(|enabled| {
+                        self.autostart = enabled.is_ok();
+                        enabled.err()
+                    });
+                match failure {
+                    Some(error) => self.error_text(&error),
+                    None => mode_text(mode).get().into(),
+                }
             }
             Command::Fan(fan) => {
                 self.config = Config { fan, ..self.config };

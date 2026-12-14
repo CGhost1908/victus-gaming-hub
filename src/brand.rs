@@ -24,5 +24,9 @@ pub const TASK_NAME: &str = if cfg!(feature = "store") {
 /// The hexagon is as tall as it is wide, so it needs more height than the V.
 pub const SIDEBAR_LOGO_HEIGHT: f32 = if cfg!(feature = "store") { 40.0 } else { 26.0 };
 
+/// The Store has no installer, so the first start is where "Start with
+/// Windows" gets switched on, and where the user is told.
+pub const AUTOSTART_ON_FIRST_START: bool = cfg!(feature = "store");
+
 /// The logo designers are credited where their logo is used.
 pub const SHOW_LOGO_CREDIT: bool = !cfg!(feature = "store");

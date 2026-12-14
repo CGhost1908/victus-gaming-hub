@@ -1,6 +1,7 @@
 //! Shown until a performance mode is chosen, and nothing else with it: the BIOS
 //! cannot be asked what it is set to, so nothing is changed until then.
 
+use victushub::brand::AUTOSTART_ON_FIRST_START;
 use victushub::protocol::Mode;
 use victushub::text::Text;
 
@@ -69,5 +70,15 @@ pub fn paint(canvas: &Canvas, app: &App) {
         canvas.bold(mode_text(mode).get(), name, 19.0, ink, Align::Center);
         let line = Rect::new(r.x, r.y + 188.0, r.w, 20.0);
         canvas.text(note.get(), line, 12.5, MUTED, Align::Center);
+    }
+    if AUTOSTART_ON_FIRST_START {
+        let note = Rect::new(0.0, 504.0, WIDTH as f32, 20.0);
+        canvas.text(
+            Text::StartsWithWindows.get(),
+            note,
+            12.0,
+            MUTED,
+            Align::Center,
+        );
     }
 }

@@ -147,6 +147,7 @@ texts! {
     Unknown: "Unknown";
     // Settings
     ThemeTitle: "THEME";
+    StartsWithWindows: "The app will start with Windows so the hotkeys keep working. You can turn this off in Settings.";
     GetPawnIo: "Get PawnIO for CPU temperature";
     PawnIoNote: "The processor's own readings need the PawnIO driver.";
     PawnIoAfter: "The readings appear a few seconds after it is installed.";

@@ -58,9 +58,11 @@ prompt when starting it.
   saying so and closes; this is intended.
 - To test on a Victus: start the app, approve the UAC prompt and choose a
   performance mode on the first screen. All other screens then open.
-- "Start with Windows" (Settings, off by default) creates a logon scheduled task
-  named AmberHub that starts this package. It can be switched off there, and it
-  deletes itself at the next logon after the app is uninstalled.
+- "Start with Windows" is switched on when the user picks a mode on the first
+  screen, which says so; it keeps the hotkeys working. It creates a logon
+  scheduled task named AmberHub that starts this package. The user can switch it
+  off in Settings, and the task deletes itself at the next logon after the app
+  is uninstalled.
 - Optional dependency: the third-party PawnIO driver (https://pawnio.eu), used
   only to read CPU temperature, clock and power if the user has installed it
   themselves. The package neither contains nor installs it. When it is missing,
