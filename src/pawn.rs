@@ -6,7 +6,7 @@
 //! `AMDFamily17.bin` is used only to read the Ryzen temperature. The AMD path
 //! follows the published formula but has not yet been run on an AMD laptop.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{
     CloseHandle, FreeLibrary, HANDLE, HMODULE, WAIT_ABANDONED, WAIT_OBJECT_0,
@@ -27,6 +27,8 @@ use crate::readings::CpuReading;
 
 const INTEL: &[u8] = include_bytes!("../assets/IntelMSR.bin");
 const AMD: &[u8] = include_bytes!("../assets/AMDFamily17.bin");
+/// How often a missing driver is looked for again.
+const RETRY: Duration = Duration::from_secs(5);
 /// How long to wait for another monitoring tool to finish with the PCI bus.
 const PCI_WAIT_MS: u32 = 50;
 const DEFAULT_DIR: &str = r"C:\Program Files\PawnIO";
@@ -43,6 +45,30 @@ type Execute = unsafe extern "system" fn(
     *mut usize,
 ) -> HRESULT;
 type Close = unsafe extern "system" fn(HANDLE) -> HRESULT;
+
+/// The sensor, looked for again while it is missing: PawnIO may be installed
+/// while the app runs, which it always does.
+pub struct Driver {
+    sensor: Option<CpuSensor>,
+    tried: Instant,
+}
+
+impl Driver {
+    pub fn new() -> Driver {
+        Driver {
+            sensor: CpuSensor::open(),
+            tried: Instant::now(),
+        }
+    }
+
+    pub fn sensor(&mut self) -> Option<&mut CpuSensor> {
+        if self.sensor.is_none() && self.tried.elapsed() >= RETRY {
+            self.tried = Instant::now();
+            self.sensor = CpuSensor::open();
+        }
+        self.sensor.as_mut()
+    }
+}
 
 /// Which processor the loaded module reads.
 enum Kind {

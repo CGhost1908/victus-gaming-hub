@@ -86,7 +86,7 @@ impl App {
             .fan_max_level()
             .unwrap_or(DEFAULT_FAN_MAX)
             .min(FAN_LEVEL_CEILING);
-        let sensors = CurveSensors::new();
+        let mut sensors = CurveSensors::new();
         let hint = if sensors.has_cpu_sensor() {
             ""
         } else {
@@ -426,6 +426,10 @@ impl App {
     /// Background upkeep, every 3 seconds.
     pub fn tick(&mut self) {
         self.ticks = self.ticks.wrapping_add(1);
+        // The hint goes once PawnIO has been installed.
+        if self.message == Text::NoPawnIo.get() && self.sensors.has_cpu_sensor() {
+            self.message.clear();
+        }
         self.check_power();
         let mut result = Ok(());
         if self.config.fan == FanControl::Curve {
