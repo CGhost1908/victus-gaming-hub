@@ -10,4 +10,5 @@ pub mod msr;
 pub mod panelstyle;
 pub mod protocol;
 pub mod report;
+pub mod smn;
 pub mod text;
