@@ -149,7 +149,7 @@ texts! {
     ThemeTitle: "THEME";
     GetPawnIo: "Get PawnIO for CPU temperature";
     PawnIoNote: "The processor's own readings need the PawnIO driver.";
-    PawnIoRestart: "Restart the app after installing it.";
+    PawnIoAfter: "The readings appear a few seconds after it is installed.";
     NotSupported: "This app controls HP Victus laptops through their BIOS, and this computer does not offer those controls. It works only on HP Victus laptops.";
     WelcomeQuestion: "Which performance mode should your laptop use?";
     EcoNote: "Quieter and cooler, longer on battery";

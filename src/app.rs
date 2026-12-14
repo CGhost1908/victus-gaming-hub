@@ -426,9 +426,12 @@ impl App {
     /// Background upkeep, every 3 seconds.
     pub fn tick(&mut self) {
         self.ticks = self.ticks.wrapping_add(1);
-        // The hint goes once PawnIO has been installed.
-        if self.message == Text::NoPawnIo.get() && self.sensors.has_cpu_sensor() {
-            self.message.clear();
+        // The hint and the button go once PawnIO has been installed.
+        if self.pawnio_missing && self.sensors.has_cpu_sensor() {
+            self.pawnio_missing = false;
+            if self.message == Text::NoPawnIo.get() {
+                self.message.clear();
+            }
         }
         self.check_power();
         let mut result = Ok(());

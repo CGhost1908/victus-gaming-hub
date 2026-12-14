@@ -327,7 +327,7 @@ fn paint_cores(canvas: &Canvas, app: &App, colors: (u32, u32)) {
     card(canvas, CORES, Text::CoreTemps.get(), colors.0);
     let cores = &app.monitor.readings.cpu.cores;
     if offers_pawnio(app) {
-        for (note, y) in [(Text::PawnIoNote, 78.0), (Text::PawnIoRestart, 172.0)] {
+        for (note, y) in [(Text::PawnIoNote, 78.0), (Text::PawnIoAfter, 172.0)] {
             let rect = Rect::new(CORES.x + 14.0, CORES.y + y, CORES.w - 28.0, 20.0);
             canvas.text(note.get(), rect, 12.0, MUTED, Align::Center);
         }
