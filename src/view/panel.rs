@@ -317,9 +317,10 @@ pub fn graphics_label(mode: Option<u8>) -> &'static str {
 
 const PAWNIO: Rect = Rect::new(CORES.x + 104.0, CORES.y + 122.0, CORES.w - 208.0, 38.0);
 
-/// The driver reads Intel processors only, so only they are offered it.
+/// Offered for the processors the app can read through the driver.
 fn offers_pawnio(app: &App) -> bool {
-    app.pawnio_missing && app.monitor.info.cpu.contains("Intel")
+    let cpu = &app.monitor.info.cpu;
+    app.pawnio_missing && (cpu.contains("Intel") || cpu.contains("Ryzen"))
 }
 
 fn paint_cores(canvas: &Canvas, app: &App, colors: (u32, u32)) {
