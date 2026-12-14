@@ -12,4 +12,5 @@ pub mod package;
 pub mod panelstyle;
 pub mod protocol;
 pub mod report;
+pub mod smn;
 pub mod text;

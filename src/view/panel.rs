@@ -333,7 +333,11 @@ fn paint_cores(canvas: &Canvas, app: &App, colors: (u32, u32)) {
         return;
     }
     if cores.is_empty() {
-        let note = Text::NoCores.get();
+        let note = if app.monitor.info.cpu.contains("AMD") {
+            Text::CoresIntelOnly.get()
+        } else {
+            Text::NoCores.get()
+        };
         let rect = Rect::new(CORES.x + 14.0, CORES.y + 105.0, CORES.w - 28.0, 20.0);
         canvas.text(note, rect, 12.0, MUTED, Align::Center);
         return;

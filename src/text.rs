@@ -99,6 +99,7 @@ texts! {
     Other: "Other";
     CoreTemps: "CORE TEMPERATURES";
     NoCores: "Core temperatures need the PawnIO driver";
+    CoresIntelOnly: "Core temperatures are read on Intel processors only";
     // Performance
     ModeTitle: "PERFORMANCE MODE";
     FanTitle: "FAN CONTROL";

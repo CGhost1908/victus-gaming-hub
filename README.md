@@ -110,6 +110,10 @@ accepts fan and power commands from an elevated program.
 Needs the [PawnIO](https://pawnio.eu) driver (the install script offers it, or
 `winget install namazso.PawnIO`). Without it the BIOS chassis sensor is used.
 
+On Intel processors the app reads temperature, clock, power and every core. On
+AMD Ryzen it reads the temperature only, and that has not been tested on an AMD
+laptop yet: if you have one, please report what you see with **Send feedback**.
+
 ### Optional: remove HP's OMEN Gaming Hub
 
 The app can give the OMEN key its own action (Settings). While OMEN Gaming Hub
@@ -172,7 +176,8 @@ Logo design: [u/realdro_](https://www.reddit.com/user/realdro_) and
 
 ## Third party
 
-`assets/IntelMSR.bin` is from [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules),
+`assets/IntelMSR.bin` and `assets/AMDFamily17.bin` are from
+[PawnIO.Modules](https://github.com/namazso/PawnIO.Modules),
 LGPL-2.1 (`assets/PawnIO-Modules-COPYING.txt`).
 
 Not affiliated with or endorsed by HP. HP, Victus and OMEN are trademarks of HP.
