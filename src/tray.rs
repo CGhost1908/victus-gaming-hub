@@ -373,14 +373,14 @@ unsafe extern "system" fn main_proc(
         }
         // Log-off and shutdown do not destroy windows.
         WM_ENDSESSION if wparam.0 != 0 => {
-            with_app(|app| app.shutdown());
+            with_app(App::shutdown);
         }
         WM_DESTROY => {
             // Free every window now; this also ends the frame trace.
             overlay::destroy();
             hub::destroy();
             let _ = hud::sync(false);
-            with_app(|app| app.shutdown());
+            with_app(App::shutdown);
             remove_tray(window);
             PostQuitMessage(0);
         }

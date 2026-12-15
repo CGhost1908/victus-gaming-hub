@@ -113,6 +113,7 @@ pub fn switch_text(switch: Switch) -> Text {
         Switch::Overlay => Text::OverlaySwitch,
         Switch::Hud => Text::HudSwitch,
         Switch::TrayIcon => Text::TraySwitch,
+        Switch::HeatGuard => Text::HeatGuardSwitch,
     }
 }
 

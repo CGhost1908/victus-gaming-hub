@@ -10,6 +10,7 @@ no network connections.
 
 - Performance modes (Eco, Balanced, Performance) and the matching Windows power mode
 - Fan control: auto, max, a temperature curve or fixed speeds
+- Optional safety net: fans go to max when the CPU or GPU stays too hot
 - Keyboard light: colours, rainbow, off on battery
 - Graphics mode (hybrid or discrete)
 - CPU, GPU, memory, fan and battery readings

@@ -3,6 +3,7 @@ pub mod color;
 pub mod config;
 pub mod curve;
 pub mod frames;
+pub mod heat;
 pub mod history;
 pub mod hudstyle;
 pub mod layout;

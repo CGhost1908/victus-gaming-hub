@@ -25,21 +25,29 @@ fn theme_rect(i: usize) -> Rect {
     )
 }
 
-/// Switches fill two columns, row by row.
+const COLUMNS: usize = 3;
+const COLUMN_WIDTH: f32 = SWITCHES.w / COLUMNS as f32;
+
+/// Switches fill three columns, row by row.
 fn switch_origin(i: usize) -> (f32, f32) {
-    let column = (i % 2) as f32 * (SWITCHES.w / 2.0);
+    let column = (i % COLUMNS) as f32 * COLUMN_WIDTH;
     (
         SWITCHES.x + 16.0 + column,
-        SWITCHES.y + 38.0 + (i / 2) as f32 * 50.0,
+        SWITCHES.y + 38.0 + (i / COLUMNS) as f32 * 50.0,
     )
 }
 
 fn switch_rect(x: f32, y: f32) -> Rect {
-    Rect::new(x + SWITCHES.w / 2.0 - 86.0, y + 8.0, 46.0, 24.0)
+    Rect::new(x + COLUMN_WIDTH - 78.0, y + 8.0, 46.0, 24.0)
 }
 
 /// The switches listed here; battery and overlay ones sit on their own screens.
-const SHOWN: [Switch; 3] = [Switch::WinKeyLock, Switch::PowerSync, Switch::TrayIcon];
+const SHOWN: [Switch; 4] = [
+    Switch::WinKeyLock,
+    Switch::PowerSync,
+    Switch::TrayIcon,
+    Switch::HeatGuard,
+];
 /// "Start with Windows" takes the cell after them.
 const AUTOSTART_CELL: usize = SHOWN.len();
 
@@ -114,7 +122,7 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
     let labels = SHOWN.map(switch_text).into_iter().chain([Text::Autostart]);
     for (i, label) in labels.enumerate() {
         let (x, y) = switch_origin(i);
-        let title = Rect::new(x, y + 9.0, SWITCHES.w / 2.0 - 100.0, 22.0);
+        let title = Rect::new(x, y + 9.0, COLUMN_WIDTH - 88.0, 22.0);
         canvas.bold(label.get(), title, 13.0, TEXT, Align::Left);
     }
 

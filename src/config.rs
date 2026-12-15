@@ -59,10 +59,12 @@ pub enum Switch {
     Hud,
     /// The icon beside the clock; the app runs with or without it.
     TrayIcon,
+    /// Run automatic fans at full speed while the machine is too hot.
+    HeatGuard,
 }
 
 impl Switch {
-    pub const ALL: [Switch; 7] = [
+    pub const ALL: [Switch; 8] = [
         Switch::WinKeyLock,
         Switch::PowerSync,
         Switch::BatteryEco,
@@ -70,6 +72,7 @@ impl Switch {
         Switch::Overlay,
         Switch::Hud,
         Switch::TrayIcon,
+        Switch::HeatGuard,
     ];
 
     fn key(self) -> &'static str {
@@ -81,6 +84,7 @@ impl Switch {
             Switch::Overlay => "overlay",
             Switch::Hud => "hud",
             Switch::TrayIcon => "tray_icon",
+            Switch::HeatGuard => "heat_guard",
         }
     }
 
@@ -326,6 +330,7 @@ mod tests {
         assert_eq!(config.fan, FanControl::Auto);
         assert!(!config.rainbow);
         let writes = [
+            Switch::HeatGuard,
             Switch::BatteryEco,
             Switch::BatteryLightOff,
             Switch::WinKeyLock,
