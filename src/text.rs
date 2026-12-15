@@ -46,7 +46,7 @@ texts! {
     Manual: "Manual";
     FanAuto: "Fans auto";
     FanMax: "Fans max";
-    FanIsAuto: "Fans: auto";
+    FanIsAuto: "Fans: auto, BIOS takes over within 2 minutes";
     FanIsMax: "Fans: max";
     FanIsCurve: "Fans: custom curve";
     FanIsManual: "Fans: manual";
@@ -209,6 +209,9 @@ texts! {
     PowerSync: "Sync Windows power mode";
     BatteryEco: "Eco on battery";
     BatteryLight: "Keyboard light off on battery";
+    HeatGuardSwitch: "Max fans when too hot";
+    HeatGuardOn: "Too hot: fans at full speed";
+    HeatGuardOff: "Cooled down: fans back to auto";
     Hotkeys: "HOTKEYS";
     MaxFanToggle: "Toggle max fan";
 }

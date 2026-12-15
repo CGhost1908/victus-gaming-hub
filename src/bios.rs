@@ -284,7 +284,8 @@ impl Bios {
         }
     }
 
-    /// Levels in hundreds of RPM; `[0, 0]` hands control back to the BIOS.
+    /// Levels in hundreds of RPM. `[0, 0]` stops the fans, it does not hand
+    /// control back: the BIOS takes over about 2 minutes after the last command.
     pub fn set_fan_levels(&self, levels: [u8; 2]) -> Result<()> {
         // The fan count query unlocks manual control (see Linux `hp-wmi`).
         self.call(TYPE_FAN_COUNT, &[0; 4], 4)?;

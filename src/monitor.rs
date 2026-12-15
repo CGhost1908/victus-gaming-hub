@@ -1,6 +1,7 @@
 //! Everything the window shows, sampled every two seconds while it is open.
 
 use std::time::Instant;
+use victushub::heat::Temps;
 
 use crate::bios::Bios;
 use crate::pawn::Driver;
@@ -150,13 +151,9 @@ impl CurveSensors {
         self.cpu.sensor().is_some()
     }
 
-    /// (temperature, load). The load is 0 when the real CPU temperature is
-    /// known, so the curve does not guess from it.
-    pub fn read(&mut self, bios: &Bios) -> Option<(u32, u32)> {
-        let now = sensors::cpu_times();
-        let load = sensors::cpu_load(self.times, now);
-        self.times = now;
-        let package = self
+    /// Every temperature that answers, each on its own.
+    pub fn temps(&mut self, bios: &Bios) -> Temps {
+        let cpu = self
             .cpu
             .sensor()
             .and_then(|sensor| sensor.sample(false).package);
@@ -169,8 +166,18 @@ impl CurveSensors {
             .and_then(Gpu::read)
             .map(|reading| reading.temp);
         let chassis = bios.sensor_temp().ok();
-        let temp = [package, gpu, chassis].into_iter().flatten().max()?;
-        Some((temp, if package.is_some() { 0 } else { load }))
+        Temps { cpu, gpu, chassis }
+    }
+
+    /// (temperature, load). The load is 0 when the real CPU temperature is
+    /// known, so the curve does not guess from it.
+    pub fn read(&mut self, bios: &Bios) -> Option<(u32, u32)> {
+        let now = sensors::cpu_times();
+        let load = sensors::cpu_load(self.times, now);
+        self.times = now;
+        let Temps { cpu, gpu, chassis } = self.temps(bios);
+        let temp = [cpu, gpu, chassis].into_iter().flatten().max()?;
+        Some((temp, if cpu.is_some() { 0 } else { load }))
     }
 
     /// Lets the GPU sleep; it is opened again when needed.

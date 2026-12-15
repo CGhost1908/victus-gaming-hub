@@ -6,6 +6,7 @@ use windows::core::Result;
 
 use victushub::config::{Config, FanControl, Switch};
 use victushub::curve::LEVEL_MIN;
+use victushub::heat::HeatGuard;
 use victushub::protocol::{FAN_LEVEL_CEILING, Mode};
 use victushub::text::{Text, fill};
 
@@ -26,6 +27,8 @@ const DEFAULT_FAN_MAX: u8 = 55;
 /// Fan ticks come every 3 s; settings are refreshed every 90 s, before the
 /// BIOS drops manual fan levels (about 2 minutes).
 const REAPPLY_EVERY: u32 = 30;
+/// Assumed when handing the fans back without a CPU or GPU temperature.
+const HANDOVER_TEMP: u32 = 70;
 /// One press of + or - on a fan, in hundreds of RPM.
 const FAN_STEP: u8 = 2;
 
@@ -58,6 +61,8 @@ pub struct App {
     /// Battery overrides are active (Eco mode, light off).
     on_battery: bool,
     ticks: u32,
+    /// Holds the automatic fans at full speed while the machine is too hot.
+    heat: HeatGuard,
 }
 
 /// Colour wheel degrees per rainbow step.
@@ -107,6 +112,7 @@ impl App {
             color_table: None,
             on_battery: false,
             ticks: 0,
+            heat: HeatGuard::default(),
         };
         app.restore_saved();
         Ok(app)
@@ -187,9 +193,14 @@ impl App {
                 mode_text(mode).get().into()
             }
             Command::Fan(fan) => {
+                let before = self.config.fan;
+                let boosted = self.heat.active;
                 self.config = Config { fan, ..self.config };
+                // A new choice replaces whatever the guard was doing.
+                self.heat = HeatGuard::default();
                 match fan {
-                    FanControl::Auto => self.bios.set_fan_levels([0, 0])?,
+                    FanControl::Auto if before == FanControl::Auto && !boosted => {}
+                    FanControl::Auto => self.release_fans()?,
                     _ => self.reapply_fan()?,
                 }
                 match fan {
@@ -354,6 +365,13 @@ impl App {
             }
             // The tray registers or releases the hotkey.
             Switch::Overlay | Switch::Hud | Switch::TrayIcon => {}
+            // Turned on it acts at the next tick; turned off it lets go now.
+            Switch::HeatGuard => {
+                if !on && self.heat.active {
+                    self.release_fans()?;
+                }
+                self.heat = HeatGuard::default();
+            }
             Switch::PowerSync => {
                 if on && let Some(mode) = self.effective_mode() {
                     system_hooks::sync_power_mode(mode);
@@ -373,6 +391,8 @@ impl App {
 
     fn reapply_fan(&mut self) -> Result<()> {
         match self.config.fan {
+            // Sending the mode again would drop the guard's full speed.
+            FanControl::Auto if self.heat.active => self.bios.set_max_fan(true),
             FanControl::Auto => Ok(()),
             FanControl::Max => self.bios.set_max_fan(true),
             FanControl::Curve => self.step_curve(),
@@ -386,11 +406,50 @@ impl App {
 
     fn step_curve(&mut self) -> Result<()> {
         let Some((temp, load)) = self.sensors.read(&self.bios) else {
-            // Blind: never hold a manual level without a temperature.
-            return self.bios.set_fan_levels([0, 0]);
+            // Blind: send nothing, and the BIOS takes the fans back by itself.
+            return Ok(());
         };
         let level = self.config.curve.level(temp, load, self.fan_max);
         self.bios.set_fan_levels([level, level])
+    }
+
+    /// Hands the fans back to the BIOS. No command does that at once: switching
+    /// max off leaves them at full speed and level 0 stops them. Both end when
+    /// the BIOS's two minute countdown runs out, so a level that suits the
+    /// temperature is held until then. (Measured on a Victus 16.)
+    fn release_fans(&mut self) -> Result<()> {
+        let temps = self.sensors.temps(&self.bios);
+        let hottest = [temps.cpu, temps.gpu].into_iter().flatten().max();
+        let temp = hottest.unwrap_or(HANDOVER_TEMP);
+        let level = self.config.curve.level(temp, 0, self.fan_max);
+        self.bios.set_fan_levels([level, level])
+    }
+
+    /// Full speed for automatic fans on a hot machine. Only on the charger:
+    /// reading the GPU keeps it awake, which would drain the battery.
+    fn guard_heat(&mut self) -> Result<()> {
+        let wanted = self.config.is_on(Switch::HeatGuard)
+            && self.config.fan == FanControl::Auto
+            && (!self.on_battery || self.heat.active);
+        if !wanted {
+            return Ok(());
+        }
+        let next = self.heat.next(self.sensors.temps(&self.bios));
+        if next.active != self.heat.active {
+            if next.active {
+                self.bios.set_max_fan(true)?;
+            } else {
+                self.release_fans()?;
+            }
+            let text = if next.active {
+                Text::HeatGuardOn
+            } else {
+                Text::HeatGuardOff
+            };
+            self.message = text.get().into();
+        }
+        self.heat = next;
+        Ok(())
     }
 
     /// Applies or lifts the battery rules when the charger is plugged or pulled.
@@ -420,9 +479,9 @@ impl App {
             self.message.clear();
         }
         self.check_power();
-        let mut result = Ok(());
+        let mut result = self.guard_heat();
         if self.config.fan == FanControl::Curve {
-            result = self.step_curve();
+            result = result.and(self.step_curve());
         }
         if self.ticks.is_multiple_of(REAPPLY_EVERY) {
             if let Some(mode) = self.effective_mode().filter(|m| *m != Mode::Balanced) {
@@ -442,7 +501,7 @@ impl App {
 
     /// Lets the GPU sleep once nothing needs its temperature.
     pub fn release_gpu(&mut self) {
-        if self.config.fan != FanControl::Curve {
+        if self.config.fan != FanControl::Curve && !self.config.is_on(Switch::HeatGuard) {
             self.sensors.release_gpu();
         }
     }
@@ -458,11 +517,11 @@ impl App {
     }
 
     /// Hands the fans back to the BIOS before exiting.
-    pub fn shutdown(&self) {
+    pub fn shutdown(&mut self) {
         system_hooks::lock_windows_key(false);
-        if self.config.fan != FanControl::Auto {
+        if self.config.fan != FanControl::Auto || self.heat.active {
             // If this fails the BIOS takes the fans back by itself after ~2 min.
-            let _ = self.bios.set_fan_levels([0, 0]);
+            let _ = self.release_fans();
         }
     }
 }
