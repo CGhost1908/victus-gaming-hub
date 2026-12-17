@@ -5,9 +5,9 @@ use victushub::curve::{LEVEL_MIN, TEMPERATURES};
 use victushub::protocol::Mode;
 use victushub::text::{Text, fill};
 
-use super::{BORDER, Icon, MUTED, SURFACE, Style, TEXT, Widget, button, card, dash, row};
+use super::{BORDER, Icon, MUTED, SURFACE, Style, TEXT, Widget, button, card, dash, hidden, row};
 use crate::app::App;
-use crate::command::{Command, Screen, switch_text};
+use crate::command::{Command, CurveFans, Screen, switch_text};
 use crate::gdip::{Align, Canvas, Rect, argb};
 
 const MODES: Rect = Rect::new(18.0, 66.0, 944.0, 114.0);
@@ -73,11 +73,55 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
         )
         .with_icon(Icon::Fan),
     );
+    for (i, (fans, _)) in CURVE_TABS.into_iter().enumerate() {
+        list.push(hidden(tab_rect(i), Command::Curve(fans)));
+    }
 }
 
-fn point(app: &App, index: usize) -> (f32, f32) {
+const CURVE_TABS: [(CurveFans, Text); 3] = [
+    (CurveFans::Both, Text::BothFans),
+    (CurveFans::Cpu, Text::CpuFan),
+    (CurveFans::Gpu, Text::GpuFan),
+];
+
+/// Tabs on the top left edge of the graph: whose curve it shows.
+fn tab_rect(i: usize) -> Rect {
+    const WIDTH: f32 = 80.0;
+    Rect::new(
+        GRAPH.x - 24.0 + i as f32 * WIDTH,
+        GRAPH.y - 52.0,
+        WIDTH,
+        26.0,
+    )
+}
+
+fn shown_curve(app: &App) -> CurveFans {
+    match (app.config.split_curves, app.gpu_curve_shown) {
+        (false, _) => CurveFans::Both,
+        (true, false) => CurveFans::Cpu,
+        (true, true) => CurveFans::Gpu,
+    }
+}
+
+fn paint_tabs(canvas: &Canvas, app: &App, accent: u32) {
+    for (i, (fans, label)) in CURVE_TABS.into_iter().enumerate() {
+        let r = tab_rect(i);
+        if fans != shown_curve(app) {
+            canvas.text(label.get(), r, 12.0, MUTED, Align::Center);
+            continue;
+        }
+        canvas.bold(label.get(), r, 12.0, TEXT, Align::Center);
+        let y = r.y + r.h;
+        let ends = ((r.x + 12.0, y), (r.x + r.w - 12.0, y));
+        canvas.line(ends.0, ends.1, argb(accent, 255), 2.0);
+    }
+}
+
+/// Where point `index` of the CPU or GPU fan's curve is drawn.
+fn point(app: &App, gpu: bool, index: usize) -> (f32, f32) {
     let span = f32::from(app.fan_max.saturating_sub(LEVEL_MIN).max(1));
-    let height = f32::from(app.config.curve.levels[index].saturating_sub(LEVEL_MIN)) / span;
+    let height =
+        f32::from(app.config.fan_curve(gpu).levels[index].saturating_sub(LEVEL_MIN)) / span;
     let x = GRAPH.x + GRAPH.w * index as f32 / (TEMPERATURES.len() - 1) as f32;
     (x, GRAPH.y + GRAPH.h * (1.0 - height.min(1.0)))
 }
@@ -87,7 +131,7 @@ pub fn curve_point_at(app: &App, x: f32, y: f32) -> Option<usize> {
         return None;
     }
     (0..TEMPERATURES.len()).find(|&i| {
-        let (px, py) = point(app, i);
+        let (px, py) = point(app, app.gpu_curve_shown, i);
         (x - px).abs() <= POINT_HIT && (y - py).abs() <= POINT_HIT
     })
 }
@@ -119,7 +163,7 @@ fn paint_curve(canvas: &Canvas, app: &App, colors: (u32, u32)) {
         canvas.dashed_line((GRAPH.x, y), (GRAPH.x + GRAPH.w, y), BORDER, 1.0);
     }
     for (i, temperature) in TEMPERATURES.iter().enumerate() {
-        let (x, _) = point(app, i);
+        let (x, _) = point(app, false, i);
         canvas.line((x, GRAPH.y), (x, GRAPH.y + GRAPH.h), BORDER, 1.0);
         canvas.text(
             &format!("{temperature}°"),
@@ -129,11 +173,21 @@ fn paint_curve(canvas: &Canvas, app: &App, colors: (u32, u32)) {
             Align::Center,
         );
     }
-    let points: Vec<(f32, f32)> = (0..TEMPERATURES.len()).map(|i| point(app, i)).collect();
+    let shown = app.gpu_curve_shown;
+    let line = |gpu| -> Vec<(f32, f32)> {
+        (0..TEMPERATURES.len())
+            .map(|i| point(app, gpu, i))
+            .collect()
+    };
+    if app.config.split_curves {
+        // The other fan's curve, to compare.
+        canvas.polyline(&line(!shown), argb(colors.1, 90), 1.5);
+    }
+    let points = line(shown);
     canvas.polyline(&points, argb(colors.0, alpha), 2.2);
     for (i, &(x, y)) in points.iter().enumerate() {
         canvas.dot((x, y), 5.5, argb(colors.0, alpha));
-        let rpm = u32::from(app.config.curve.levels[i]) * 100;
+        let rpm = u32::from(app.config.fan_curve(shown).levels[i]) * 100;
         canvas.bold(
             &rpm.to_string(),
             Rect::new(x - 28.0, y - 24.0, 56.0, 16.0),
@@ -145,10 +199,13 @@ fn paint_curve(canvas: &Canvas, app: &App, colors: (u32, u32)) {
 
     // Current temperature indicator on the curve
     let r = &app.monitor.readings;
-    let temp = [r.cpu.package.or(r.sensor), r.gpu.map(|g| g.temp)]
-        .into_iter()
-        .flatten()
-        .max();
+    let cpu = r.cpu.package.or(r.sensor);
+    let gpu = r.gpu.map(|g| g.temp);
+    let temp = match (app.config.split_curves, shown) {
+        (false, _) => cpu.max(gpu),
+        (true, false) => cpu,
+        (true, true) => gpu,
+    };
     if let Some(temp) = temp {
         let (low, high) = (TEMPERATURES[0] as f32, TEMPERATURES[4] as f32);
         let t = ((temp as f32 - low) / (high - low)).clamp(0.0, 1.0);
@@ -228,11 +285,12 @@ pub fn paint(canvas: &Canvas, app: &App) {
     card(canvas, FANS, Text::FanTitle.get(), colors.0);
     canvas.bold(
         Text::CurveTitle.get(),
-        Rect::new(FANS.x + 14.0, GRAPH.y - 46.0, 260.0, 16.0),
+        Rect::new(GRAPH.x + GRAPH.w - 236.0, GRAPH.y - 46.0, 260.0, 16.0),
         10.0,
         MUTED,
-        Align::Left,
+        Align::Right,
     );
     paint_curve(canvas, app, colors);
+    paint_tabs(canvas, app, colors.0);
     paint_side(canvas, app);
 }

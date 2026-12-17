@@ -1,7 +1,8 @@
 //! Everything the window shows, sampled every two seconds while it is open.
 
-use std::time::Instant;
-use victushub::heat::Temps;
+use std::time::{Duration, Instant};
+use victushub::curve::Temps;
+use victushub::smooth::{Recent, Trend};
 
 use crate::bios::Bios;
 use crate::pawn::Driver;
@@ -130,11 +131,20 @@ impl Monitor {
     }
 }
 
+/// Older readings say nothing about the present.
+const STALE: Duration = Duration::from_secs(10);
+
 /// The few sensors the fan curve needs, owned by the UI thread.
 pub struct CurveSensors {
     cpu: Driver,
     gpu: Option<Gpu>,
     times: (u64, u64),
+    /// The latest readings, to see past short jumps.
+    cpu_trend: Trend,
+    gpu_recent: Recent<5>,
+    chassis_recent: Recent<5>,
+    load: Recent<5>,
+    last: Instant,
 }
 
 impl CurveSensors {
@@ -143,6 +153,11 @@ impl CurveSensors {
             cpu: Driver::new(),
             gpu: None,
             times: sensors::cpu_times(),
+            cpu_trend: Trend::default(),
+            gpu_recent: Recent::default(),
+            chassis_recent: Recent::default(),
+            load: Recent::default(),
+            last: Instant::now(),
         }
     }
 
@@ -151,12 +166,10 @@ impl CurveSensors {
         self.cpu.sensor().is_some()
     }
 
-    /// Every temperature that answers, each on its own.
+    /// Every temperature that answers, each on its own and without its short
+    /// jumps.
     pub fn temps(&mut self, bios: &Bios) -> Temps {
-        let cpu = self
-            .cpu
-            .sensor()
-            .and_then(|sensor| sensor.sample(false).package);
+        let cpu = self.cpu_temp();
         if self.gpu.is_none() {
             self.gpu = Gpu::open();
         }
@@ -166,18 +179,35 @@ impl CurveSensors {
             .and_then(Gpu::read)
             .map(|reading| reading.temp);
         let chassis = bios.sensor_temp().ok();
-        Temps { cpu, gpu, chassis }
+        if self.last.elapsed() > STALE {
+            self.cpu_trend = Trend::default();
+            self.gpu_recent = Recent::default();
+            self.chassis_recent = Recent::default();
+        }
+        self.last = Instant::now();
+        self.cpu_trend = self.cpu_trend.with(cpu);
+        self.gpu_recent = self.gpu_recent.with(gpu);
+        self.chassis_recent = self.chassis_recent.with(chassis);
+        Temps {
+            cpu: self.cpu_trend.value(),
+            gpu: self.gpu_recent.median(),
+            chassis: self.chassis_recent.median(),
+        }
     }
 
-    /// (temperature, load). The load is 0 when the real CPU temperature is
-    /// known, so the curve does not guess from it.
-    pub fn read(&mut self, bios: &Bios) -> Option<(u32, u32)> {
+    /// The CPU temperature alone, which leaves a sleeping GPU asleep.
+    pub fn cpu_temp(&mut self) -> Option<u32> {
+        self.cpu.sensor()?.sample(false).package
+    }
+
+    /// What a fan curve works from: the temperatures and the CPU load.
+    pub fn read(&mut self, bios: &Bios) -> (Temps, u32) {
         let now = sensors::cpu_times();
         let load = sensors::cpu_load(self.times, now);
         self.times = now;
-        let Temps { cpu, gpu, chassis } = self.temps(bios);
-        let temp = [cpu, gpu, chassis].into_iter().flatten().max()?;
-        Some((temp, if cpu.is_some() { 0 } else { load }))
+        self.load = self.load.with(Some(load));
+        let load = self.load.median().unwrap_or(load);
+        (self.temps(bios), load)
     }
 
     /// Lets the GPU sleep; it is opened again when needed.

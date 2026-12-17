@@ -1,6 +1,8 @@
 //! Window layout and painting. Each screen lists its widgets once; the same
 //! list drives drawing and clicks.
 
+pub mod banner;
+mod cleaning;
 mod gaming;
 mod hardware;
 pub mod hud;
@@ -270,6 +272,7 @@ pub fn widgets(app: &App) -> Vec<Widget> {
     }
     let mut list = Vec::new();
     sidebar::widgets(app, &mut list);
+    banner::widgets(app, &mut list);
     list.extend(screen_widgets(app).into_iter().map(|w| Widget {
         rect: Rect::new(w.rect.x + ORIGIN.0, w.rect.y + ORIGIN.1, w.rect.w, w.rect.h),
         ..w
@@ -541,8 +544,10 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
         return;
     }
     sidebar::paint(canvas, app, art);
+    banner::paint(canvas, app);
     let mut nav = Vec::new();
     sidebar::widgets(app, &mut nav);
+    banner::widgets(app, &mut nav);
     for widget in &nav {
         paint_widget(canvas, app, widget);
     }

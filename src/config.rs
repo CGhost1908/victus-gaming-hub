@@ -59,12 +59,14 @@ pub enum Switch {
     Hud,
     /// The icon beside the clock; the app runs with or without it.
     TrayIcon,
-    /// Run automatic fans at full speed while the machine is too hot.
-    HeatGuard,
+    /// The app, not the BIOS, runs the automatic fans.
+    AutoFans,
+    /// Keep OMEN Gaming Hub closed.
+    BlockOmenHub,
 }
 
 impl Switch {
-    pub const ALL: [Switch; 8] = [
+    pub const ALL: [Switch; 9] = [
         Switch::WinKeyLock,
         Switch::PowerSync,
         Switch::BatteryEco,
@@ -72,7 +74,8 @@ impl Switch {
         Switch::Overlay,
         Switch::Hud,
         Switch::TrayIcon,
-        Switch::HeatGuard,
+        Switch::AutoFans,
+        Switch::BlockOmenHub,
     ];
 
     fn key(self) -> &'static str {
@@ -84,11 +87,12 @@ impl Switch {
             Switch::Overlay => "overlay",
             Switch::Hud => "hud",
             Switch::TrayIcon => "tray_icon",
-            Switch::HeatGuard => "heat_guard",
+            Switch::AutoFans => "heat_guard",
+            Switch::BlockOmenHub => "block_omen_hub",
         }
     }
 
-    fn bit(self) -> u8 {
+    fn bit(self) -> u16 {
         1 << (self as u8)
     }
 }
@@ -96,7 +100,9 @@ impl Switch {
 /// What the OMEN key does.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum OmenKey {
+    /// Open OMEN Gaming Hub, as the key does without this app.
     #[default]
+    OmenHub,
     OpenHub,
     CycleMode,
     MaxFan,
@@ -104,11 +110,12 @@ pub enum OmenKey {
 }
 
 impl OmenKey {
-    pub const ALL: [OmenKey; 4] = [
+    pub const ALL: [OmenKey; 5] = [
         OmenKey::OpenHub,
         OmenKey::CycleMode,
         OmenKey::MaxFan,
         OmenKey::Nothing,
+        OmenKey::OmenHub,
     ];
 }
 
@@ -126,12 +133,19 @@ pub struct Config {
     pub theme: Theme,
     pub mode: Option<Mode>,
     pub fan: FanControl,
+    /// For the CPU fan, or for both fans unless `split_curves`.
     pub curve: Curve,
+    /// For the GPU fan while `split_curves`; `None` until first needed.
+    pub gpu_curve: Option<Curve>,
+    /// Each fan follows its own chip on its own curve.
+    pub split_curves: bool,
     /// Manual levels for [CPU fan, GPU fan], in hundreds of RPM.
     pub manual: [u8; 2],
     /// Bit set of `Switch`es; read and change it with `is_on` and `with`.
-    pub switches: u8,
+    pub switches: u16,
     pub omen_key: OmenKey,
+    /// The user has said whether the OMEN key opens this app.
+    pub omen_hub_asked: bool,
     /// The keyboard light cycles through all colours.
     pub rainbow: bool,
     /// How the performance bar looks.
@@ -149,11 +163,14 @@ impl Default for Config {
             mode: None,
             fan: FanControl::default(),
             curve: Curve::default(),
+            gpu_curve: None,
+            split_curves: false,
             manual: [30, 25],
             switches: Switch::PowerSync.bit()
                 | Switch::Overlay.bit()
                 | Switch::Hud.bit()
                 | Switch::TrayIcon.bit(),
+            omen_hub_asked: false,
             omen_key: OmenKey::default(),
             rainbow: false,
             hud: HudStyle::default(),
@@ -167,7 +184,8 @@ const MODES: [(&str, Mode); 3] = [
     ("balanced", Mode::Balanced),
     ("performance", Mode::Performance),
 ];
-const OMEN_KEYS: [(&str, OmenKey); 4] = [
+const OMEN_KEYS: [(&str, OmenKey); 5] = [
+    ("omen", OmenKey::OmenHub),
     ("hub", OmenKey::OpenHub),
     ("mode", OmenKey::CycleMode),
     ("fan", OmenKey::MaxFan),
@@ -207,6 +225,10 @@ fn name_of<T: PartialEq>(table: &[(&'static str, T)], value: T) -> Option<&'stat
         .map(|&(key, _)| key)
 }
 
+fn curve_text(curve: Curve) -> String {
+    curve.levels.map(|level| level.to_string()).join(",")
+}
+
 fn parse_curve(value: &str) -> Option<Curve> {
     let levels: Vec<u8> = value
         .split(',')
@@ -230,6 +252,64 @@ impl Config {
             self.switches & !switch.bit()
         };
         Config { switches, ..self }
+    }
+
+    /// The curve of the CPU fan, or of the GPU fan. A GPU curve nobody has set
+    /// yet starts as a copy, so splitting them changes no speed by surprise.
+    pub fn fan_curve(self, gpu: bool) -> Curve {
+        if gpu {
+            self.gpu_curve.unwrap_or(self.curve)
+        } else {
+            self.curve
+        }
+    }
+
+    pub fn with_fan_curve(self, gpu: bool, curve: Curve) -> Config {
+        if gpu {
+            Config {
+                gpu_curve: Some(curve),
+                ..self
+            }
+        } else {
+            Config { curve, ..self }
+        }
+    }
+
+    /// One curve for both fans, or one each.
+    pub fn with_split_curves(self, split: bool) -> Config {
+        Config {
+            split_curves: split,
+            // Fixed now, or the GPU curve would go on following the other one.
+            gpu_curve: if split {
+                Some(self.fan_curve(true))
+            } else {
+                self.gpu_curve
+            },
+            ..self
+        }
+    }
+
+    /// The answer to the offer: the OMEN key opens this app, or stays as it is.
+    pub fn with_omen_key_answer(self, this_app: bool) -> Config {
+        Config {
+            omen_hub_asked: true,
+            omen_key: if this_app {
+                OmenKey::OpenHub
+            } else {
+                self.omen_key
+            },
+            ..self
+        }
+    }
+
+    /// A blocked OMEN Gaming Hub cannot be what the OMEN key opens.
+    pub fn with_omen_hub_blocked(self, blocked: bool) -> Config {
+        let config = self.with(Switch::BlockOmenHub, blocked);
+        if blocked && self.omen_key == OmenKey::OmenHub {
+            config.with_omen_key_answer(true)
+        } else {
+            config
+        }
     }
 
     fn apply(self, key: &str, value: &str) -> Config {
@@ -265,12 +345,24 @@ impl Config {
                 omen_key: lookup(&OMEN_KEYS, value).unwrap_or(self.omen_key),
                 ..self
             },
+            "omen_hub_asked" => Config {
+                omen_hub_asked: value == "on",
+                ..self
+            },
             "rainbow" => Config {
                 rainbow: value == "on",
                 ..self
             },
             "curve" => Config {
                 curve: parse_curve(value).unwrap_or(self.curve),
+                ..self
+            },
+            "gpu_curve" => Config {
+                gpu_curve: parse_curve(value).or(self.gpu_curve),
+                ..self
+            },
+            "split_curves" => Config {
+                split_curves: value == "on",
                 ..self
             },
             "manual" => Config {
@@ -286,27 +378,44 @@ impl Config {
     }
 
     pub fn parse(text: &str) -> Config {
-        text.lines()
+        let config = text
+            .lines()
             .filter_map(|line| line.split_once('='))
             .fold(Config::default(), |config, (key, value)| {
                 config.apply(key.trim(), value.trim())
-            })
+            });
+        // Up to 0.2.3 "hub" was what nobody had chosen, so it is the default.
+        let is_old = !text.contains("omen_hub_asked=");
+        if is_old && config.omen_key == OmenKey::OpenHub {
+            return Config {
+                omen_key: OmenKey::default(),
+                ..config
+            };
+        }
+        config
     }
 
     pub fn to_text(self) -> String {
-        let [a, b, c, d, e] = self.curve.levels;
         let [cpu, gpu] = self.manual;
         let mut text = format!(
-            "theme={}\nmode={}\nfan={}\ncurve={a},{b},{c},{d},{e}\nmanual={cpu},{gpu}\n",
+            "theme={}\nmode={}\nfan={}\ncurve={}\nmanual={cpu},{gpu}\n",
             self.theme.key(),
             self.mode
                 .and_then(|mode| name_of(&MODES, mode))
                 .unwrap_or("none"),
             name_of(&FANS, self.fan).unwrap_or("auto"),
+            curve_text(self.curve),
         );
+        if let Some(curve) = self.gpu_curve {
+            text.push_str(&format!("gpu_curve={}\n", curve_text(curve)));
+        }
+        let split = if self.split_curves { "on" } else { "off" };
+        text.push_str(&format!("split_curves={split}\n"));
         if let Some(name) = name_of(&OMEN_KEYS, self.omen_key) {
             text.push_str(&format!("omen_key={name}\n"));
         }
+        let asked = if self.omen_hub_asked { "on" } else { "off" };
+        text.push_str(&format!("omen_hub_asked={asked}\n"));
         let rainbow = if self.rainbow { "on" } else { "off" };
         text.push_str(&format!("rainbow={rainbow}\n"));
         text.push_str(&self.hud.to_text());
@@ -330,10 +439,11 @@ mod tests {
         assert_eq!(config.fan, FanControl::Auto);
         assert!(!config.rainbow);
         let writes = [
-            Switch::HeatGuard,
+            Switch::AutoFans,
             Switch::BatteryEco,
             Switch::BatteryLightOff,
             Switch::WinKeyLock,
+            Switch::BlockOmenHub,
         ];
         assert!(writes.into_iter().all(|switch| !config.is_on(switch)));
     }
@@ -346,6 +456,42 @@ mod tests {
             ..Config::default()
         };
         assert_eq!(Config::parse(&on.to_text()), on);
+    }
+
+    #[test]
+    fn the_omen_key_opens_omen_gaming_hub_until_the_user_chooses() {
+        let first = Config::default();
+        assert_eq!(first.omen_key, OmenKey::OmenHub);
+        assert!(!first.omen_hub_asked);
+        for (this_app, omen_key) in [(true, OmenKey::OpenHub), (false, OmenKey::OmenHub)] {
+            let answered = first.with_omen_key_answer(this_app);
+            assert_eq!(answered.omen_key, omen_key);
+            assert!(answered.omen_hub_asked);
+            assert_eq!(Config::parse(&answered.to_text()), answered);
+        }
+    }
+
+    #[test]
+    fn blocking_omen_gaming_hub_takes_only_the_key_that_opened_it() {
+        let key_after = |omen_key| {
+            let config = Config {
+                omen_key,
+                ..Config::default()
+            };
+            config.with_omen_hub_blocked(true).omen_key
+        };
+        assert_eq!(key_after(OmenKey::OmenHub), OmenKey::OpenHub);
+        assert_eq!(key_after(OmenKey::MaxFan), OmenKey::MaxFan);
+        let open = Config::default().with_omen_hub_blocked(false);
+        assert_eq!(open, Config::default());
+    }
+
+    #[test]
+    fn the_old_default_for_the_omen_key_is_not_taken_for_a_choice() {
+        assert_eq!(Config::parse("omen_key=hub").omen_key, OmenKey::OmenHub);
+        assert_eq!(Config::parse("omen_key=fan").omen_key, OmenKey::MaxFan);
+        let chosen = Config::parse("omen_key=hub\nomen_hub_asked=off");
+        assert_eq!(chosen.omen_key, OmenKey::OpenHub);
     }
 
     #[test]
@@ -384,8 +530,29 @@ mod tests {
     }
 
     #[test]
+    fn the_gpu_fan_can_have_its_own_curve() {
+        let levels = |levels| Curve { levels };
+        let shared = Config {
+            curve: levels([20, 25, 30, 40, 50]),
+            ..Config::default()
+        };
+        // Splitting copies the curve; afterwards each one moves alone.
+        let split = shared.with_split_curves(true);
+        assert_eq!(split.fan_curve(true), shared.curve);
+        let quiet = levels([18, 18, 20, 30, 40]);
+        let config = split.with_fan_curve(true, quiet);
+        assert_eq!(config.fan_curve(false), shared.curve);
+        assert_eq!(config.fan_curve(true), quiet);
+        assert_eq!(Config::parse(&config.to_text()), config);
+        // Joining them keeps the GPU curve for later.
+        let joined = config.with_split_curves(false);
+        assert_eq!(joined.with_split_curves(true), config);
+        assert_eq!(Config::parse(&joined.to_text()), joined);
+    }
+
+    #[test]
     fn broken_or_unsafe_values_fall_back_to_defaults() {
-        let text = "theme=pink\nmode=turbo\ncurve=50,40,30,20,10\ncurve=1,2\nmanual=5,99\nwinkey_lock=maybe\nnoise";
+        let text = "theme=pink\nmode=turbo\ncurve=50,40,30,20,10\ncurve=1,2\ngpu_curve=9,9\nmanual=5,99\nwinkey_lock=maybe\nnoise";
         assert_eq!(Config::parse(text), Config::default());
     }
 

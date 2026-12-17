@@ -23,10 +23,14 @@ pub enum Icon {
     Discrete,
     Swap,
     Off,
+    /// An arrow leaving a box: another program.
+    Outside,
     /// A speech bubble.
     Feedback,
     Fps,
     Ram,
+    /// A broom.
+    Clean,
     /// Performance bar size, 1 to 3.
     Size(u8),
     /// A screen with a panel on the right (true) or left.
@@ -153,6 +157,17 @@ pub fn draw(canvas: &Canvas, icon: Icon, (x, y): (f32, f32), color: u32) {
             ring(7.0, 0.0, 360.0);
             path(&[(-5.0, 5.0), (5.0, -5.0)]);
         }
+        Icon::Outside => {
+            path(&[
+                (-1.0, -5.0),
+                (-6.0, -5.0),
+                (-6.0, 6.0),
+                (5.0, 6.0),
+                (5.0, 1.0),
+            ]);
+            path(&[(-1.0, 1.0), (6.0, -6.0)]);
+            path(&[(2.0, -6.0), (6.0, -6.0), (6.0, -2.0)]);
+        }
         Icon::Feedback => {
             canvas.outline(Rect::new(x - 8.0, y - 7.0, 16.0, 11.0), 2.5, color, WIDTH);
             path(&[(-3.0, 4.0), (-5.0, 8.0), (1.0, 4.0)]);
@@ -162,6 +177,12 @@ pub fn draw(canvas: &Canvas, icon: Icon, (x, y): (f32, f32), color: u32) {
             ring(8.0, 150.0, 240.0);
             path(&[(0.0, 1.0), (4.0, -4.0)]);
             canvas.dot((x, y + 1.0), 1.8, color);
+        }
+        Icon::Clean => {
+            path(&[(7.0, -7.0), (1.0, -1.0)]);
+            path(&[(-2.0, -2.0), (2.0, 2.0)]);
+            path(&[(-2.0, -2.0), (-7.0, 1.0), (-1.0, 7.0), (2.0, 2.0)]);
+            path(&[(-4.5, 3.0), (-2.5, 1.0)]);
         }
         // A memory stick with its contacts.
         Icon::Ram => {

@@ -42,11 +42,21 @@ impl Screen {
     }
 }
 
+/// Which fans the curve on screen is for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CurveFans {
+    Both,
+    Cpu,
+    Gpu,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Command {
     Screen(Screen),
     Mode(Mode),
     Fan(FanControl),
+    /// One curve for both fans, or the curve of one of them.
+    Curve(CurveFans),
     Theme(Theme),
     Graphics(u8),
     Backlight(bool),
@@ -58,6 +68,12 @@ pub enum Command {
     FanStep(usize, i8),
     Switch(Switch, bool),
     OmenKey(OmenKey),
+    /// Answer to the bar that offers the OMEN key to this app.
+    OmenHubChoice(bool),
+    /// Takes unused memory back from every program.
+    CleanMemory,
+    /// Asks for a second click, then uninstalls OMEN Gaming Hub.
+    RemoveOmenHub,
     Autostart(bool),
     /// A new look for the performance bar.
     Hud(HudStyle),
@@ -86,6 +102,7 @@ pub fn fan_text(fan: usize) -> Text {
 
 pub fn omen_key_text(action: OmenKey) -> Text {
     match action {
+        OmenKey::OmenHub => Text::OmenOther,
         OmenKey::OpenHub => Text::OmenOpen,
         OmenKey::CycleMode => Text::OmenCycle,
         OmenKey::MaxFan => Text::MaxFanToggle,
@@ -111,7 +128,8 @@ pub fn switch_text(switch: Switch) -> Text {
         Switch::Overlay => Text::OverlaySwitch,
         Switch::Hud => Text::HudSwitch,
         Switch::TrayIcon => Text::TraySwitch,
-        Switch::HeatGuard => Text::HeatGuardSwitch,
+        Switch::AutoFans => Text::AutoFansSwitch,
+        Switch::BlockOmenHub => Text::BlockOmenHubSwitch,
     }
 }
 

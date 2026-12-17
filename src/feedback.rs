@@ -41,7 +41,7 @@ impl Found<'_> {
     }
 }
 
-fn windows_folder() -> PathBuf {
+pub fn windows_folder() -> PathBuf {
     std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from)
 }
 

@@ -26,6 +26,7 @@ use crate::command::Screen;
 use crate::command::mode_text;
 use crate::hub;
 use crate::hud;
+use crate::omen_hub;
 use crate::omen_key::{self, WM_OMEN_KEY};
 use crate::overlay;
 
@@ -285,10 +286,22 @@ fn omen_key_pressed() {
     {
         return;
     }
-    let Some((action, mode)) = with_app(|app| (app.config.omen_key, app.config.mode)) else {
+    let state = with_app(|app| {
+        app.check_omen_hub();
+        let blocked = app.config.is_on(Switch::BlockOmenHub);
+        (app.config.omen_key, app.config.mode, blocked)
+    });
+    let Some((action, mode, blocked)) = state else {
         return;
     };
     match action {
+        OmenKey::OmenHub => {
+            // Blocked, it would only be closed again at once.
+            if !blocked && !omen_hub::open() {
+                open_hub();
+                hub::raise();
+            }
+        }
         OmenKey::OpenHub => {
             open_hub();
             hub::raise();
@@ -380,6 +393,7 @@ unsafe extern "system" fn main_proc(
             hub::destroy();
             let _ = hud::sync(false);
             with_app(App::shutdown);
+            with_app(App::give_omen_key_back);
             remove_tray(window);
             PostQuitMessage(0);
         }

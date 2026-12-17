@@ -29,6 +29,11 @@ mod app {
         pub selected_fan: usize,
         pub autostart: bool,
         pub panel_tab: bool,
+        pub gpu_curve_shown: bool,
+        pub offers_omen_key: bool,
+        pub cleaning: victushub::cleaning::Cleaning,
+        pub omen_installed: bool,
+        pub omen_removal: victushub::omen::Removal,
         pub ask_mode: bool,
         pub hovered_mode: Option<victushub::protocol::Mode>,
     }
@@ -36,7 +41,9 @@ mod app {
 
 use command::Screen;
 use readings::*;
+use victushub::cleaning::Cleaning;
 use victushub::config::{Config, FanControl, Theme};
+use victushub::curve::Curve;
 use victushub::protocol::Mode;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Graphics::GdiPlus::*;
@@ -111,6 +118,11 @@ fn sample(theme: Theme, screen: Screen) -> app::App {
         selected_fan: 0,
         autostart: true,
         panel_tab: false,
+        gpu_curve_shown: false,
+        offers_omen_key: false,
+        cleaning: victushub::cleaning::Cleaning::Idle,
+        omen_installed: false,
+        omen_removal: victushub::omen::Removal::Idle,
         ask_mode: false,
         hovered_mode: None,
     }
@@ -154,6 +166,55 @@ fn main() {
     let size = (view::WIDTH, view::HEIGHT);
     let mut app = sample(Theme::Fire, Screen::Overlay);
     app.panel_tab = true;
+    render(&app, &name, size, view::paint);
+    for (removal, suffix) in [
+        (victushub::omen::Removal::Idle, "Omen"),
+        (victushub::omen::Removal::ASK, "OmenRemove"),
+    ] {
+        let name = format!("{folder}/Settings{suffix}.png").replace('/', r"\\");
+        let mut app = sample(Theme::Fire, Screen::Settings);
+        app.omen_installed = true;
+        app.omen_removal = removal;
+        let blocked = removal != victushub::omen::Removal::Idle;
+        app.config = app.config.with_omen_hub_blocked(blocked);
+        render(&app, &name, size, view::paint);
+    }
+    let now = std::time::Instant::now();
+    let states = [
+        (Cleaning::Running { since: now }, "Running"),
+        (
+            Cleaning::Done {
+                before: 12 << 30,
+                after: 11 << 30,
+                at: now - std::time::Duration::from_secs(1),
+            },
+            "Done",
+        ),
+    ];
+    for (cleaning, suffix) in states {
+        for screen in [Screen::Panel, Screen::Hardware] {
+            let name = format!("{folder}/Clean{suffix}{screen:?}.png").replace('/', r"\\");
+            let mut app = sample(Theme::Fire, screen);
+            app.cleaning = cleaning;
+            render(&app, &name, size, view::paint);
+        }
+    }
+    for (theme, suffix) in [(Theme::Fire, ""), (Theme::Green, "Green")] {
+        let name = format!("{folder}/OmenKeyOffer{suffix}.png").replace('/', r"\\");
+        let mut app = sample(theme, Screen::Panel);
+        app.offers_omen_key = true;
+        render(&app, &name, size, view::paint);
+    }
+    let name = format!("{folder}/PerformanceSplit.png").replace('/', r"\\");
+    let mut app = sample(Theme::Fire, Screen::Performance);
+    app.config.fan = FanControl::Curve;
+    app.config = app.config.with_split_curves(true).with_fan_curve(
+        true,
+        Curve {
+            levels: [18, 20, 26, 36, 50],
+        },
+    );
+    app.gpu_curve_shown = true;
     render(&app, &name, size, view::paint);
     let name = format!("{folder}/Welcome.png").replace('/', r"\\");
     let mut app = sample(Theme::Fire, Screen::Panel);

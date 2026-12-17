@@ -28,6 +28,9 @@ use crate::view::{self, Art};
 /// Retries a click that arrived while the app was inside a BIOS call.
 const TIMER_RETRY: usize = 1;
 const RETRY_MS: u32 = 30;
+/// Draws the cleaning of memory, only while it lasts.
+const TIMER_CLEANING: usize = 2;
+const CLEANING_MS: u32 = 33;
 /// No Windows frame: the view draws its own title bar.
 const STYLE: WINDOW_STYLE = WINDOW_STYLE(WS_POPUP.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0);
 /// Hairline around the window, as a COLORREF (blue, green, red).
@@ -282,7 +285,9 @@ unsafe fn hit_test(window: HWND, lparam: LPARAM) -> LRESULT {
     // Fails only for a destroyed window.
     let _ = ScreenToClient(window, &mut point);
     let scale = scale_of(window, view::WIDTH);
-    let drags = titlebar::drags(point.x as f32 / scale, point.y as f32 / scale);
+    let (x, y) = (point.x as f32 / scale, point.y as f32 / scale);
+    let on_button = with_app(|app| view::banner::has_button_at(app, x, y)) == Some(true);
+    let drags = titlebar::drags(x, y) && !on_button;
     LRESULT(if drags { HTCAPTION } else { HTCLIENT } as isize)
 }
 
@@ -397,6 +402,10 @@ fn click(window: HWND, lparam: LPARAM) {
         return;
     }
     tray::execute(command);
+    if command == Command::CleanMemory {
+        // Without it the result shows with the next reading.
+        unsafe { SetTimer(Some(window), TIMER_CLEANING, CLEANING_MS, None) };
+    }
     if matches!(command, Command::Theme(_)) {
         reload_art();
     }
@@ -416,7 +425,10 @@ unsafe extern "system" fn window_proc(
             let latest = SAMPLER.with_borrow(|s| s.as_ref().and_then(Sampler::latest));
             if let Some(snapshot) = latest {
                 // Skipped if the app is busy; the next sample follows soon.
-                with_app(|app| app.update(snapshot));
+                with_app(|app| {
+                    app.update(snapshot);
+                    app.follow_cleaning();
+                });
                 redraw();
             }
         }
@@ -425,6 +437,13 @@ unsafe extern "system" fn window_proc(
             if let Some(pending) = PENDING.take() {
                 click(window, pending);
             }
+        }
+        WM_TIMER if wparam.0 == TIMER_CLEANING => {
+            // Busy in a BIOS call counts as going on.
+            if with_app(App::follow_cleaning) == Some(false) {
+                let _ = KillTimer(Some(window), TIMER_CLEANING);
+            }
+            redraw();
         }
         // A rapid second click arrives as a double click; treat it as a click.
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => click(window, lparam),
@@ -445,7 +464,7 @@ unsafe extern "system" fn window_proc(
             if let Some(index) = DRAG.get() {
                 with_app(|app| {
                     let level = view::level_at(app, y);
-                    app.config.curve = app.config.curve.with_point(index, level, app.fan_max);
+                    app.drag_curve(index, level);
                 });
                 redraw();
             }

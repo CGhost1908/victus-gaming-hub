@@ -9,11 +9,12 @@ no network connections.
 ## What it does
 
 - Performance modes (Eco, Balanced, Performance) and the matching Windows power mode
-- Fan control: auto, max, a temperature curve or fixed speeds
-- Optional safety net: fans go to max when the CPU or GPU stays too hot
+- Fan control: auto, max, a temperature curve (shared or one per fan) or fixed speeds
+- Optional: the app runs the automatic fans itself, for a cooler laptop
 - Keyboard light: colours, rainbow, off on battery
 - Graphics mode (hybrid or discrete)
 - CPU, GPU, memory, fan and battery readings
+- **Clean** button that frees memory programs hold but do not use
 - **Performance bar** over games (Alt + C): FPS, temperatures, RAM, fan speed
 - **Side panel** over games (Alt + X): live values and quick switches
 - Both overlays can be moved, resized and recoloured, with adjustable background opacity
@@ -115,11 +116,22 @@ On Intel processors the app reads temperature, clock, power and every core. On
 AMD Ryzen it reads the temperature only, and that has not been tested on an AMD
 laptop yet: if you have one, please report what you see with **Send feedback**.
 
-### Optional: remove HP's OMEN Gaming Hub
+### OMEN Gaming Hub beside this app
 
-The app can give the OMEN key its own action (Settings). While OMEN Gaming Hub
-is installed, the key opens it as well, and both may fight over the fans. To
-remove it (it can be reinstalled from the Microsoft Store):
+Both can stay installed. While this app runs it alone answers the OMEN key: it ends
+the two programs of OMEN Gaming Hub that listen to it
+(`OmenCommandCenterBackground.exe` and `OmenInstallMonitor.exe`). The key still
+opens OMEN Gaming Hub until you choose **Set as default** in the bar at the top of
+the window, or another action in Settings. You can open OMEN Gaming Hub yourself at
+any time; its window needs those two programs, so they run until you close it. When
+you exit this app, OMEN Gaming Hub gets the key back.
+
+Settings has a box for it while it is installed. **Block OMEN Gaming Hub** keeps it
+and its background programs closed and stops its service (`HPOmenCap`) until you
+turn the block off or exit this app. **Remove OMEN Gaming Hub** uninstalls it after
+a second click.
+
+The same by hand (it can be reinstalled from the Microsoft Store):
 
 ```powershell
 Get-AppxPackage AD2F1837.OMENCommandCenter | Remove-AppxPackage

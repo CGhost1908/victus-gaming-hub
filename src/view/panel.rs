@@ -5,12 +5,13 @@ use victushub::history::History;
 use victushub::protocol::Mode;
 use victushub::text::Text;
 
+use super::cleaning::{paint_button, shown_memory};
 use super::{
-    BORDER, Icon, MUTED, SURFACE, TEXT, Widget, bar, button, card, dash, gauge, gib, rate_text,
-    row, sparkline,
+    BORDER, Icon, MUTED, SURFACE, TEXT, Widget, bar, button, card, dash, gauge, gib, hidden,
+    rate_text, row, sparkline,
 };
 use crate::app::App;
-use crate::command::Command;
+use crate::command::{Command, Screen};
 use crate::gdip::{Align, Canvas, Rect, argb};
 
 const CPU_CARD: Rect = Rect::new(18.0, 66.0, 466.0, 196.0);
@@ -46,10 +47,11 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
         );
     }
     let fans = [
-        (FanControl::Auto, Text::FanAuto.get()),
-        (FanControl::Max, Text::FanMax.get()),
+        (FanControl::Auto, Text::Auto.get()),
+        (FanControl::Max, Text::Max.get()),
+        (FanControl::Curve, Text::Curve.get()),
     ];
-    let fan_w = (QUICK.w - 28.0 - 8.0) / 2.0;
+    let fan_w = (QUICK.w - 28.0 - 16.0) / 3.0;
     for (i, (fan, label)) in fans.into_iter().enumerate() {
         let rect = Rect::new(
             QUICK.x + 14.0 + i as f32 * (fan_w + 8.0),
@@ -61,6 +63,25 @@ pub fn widgets(app: &App, list: &mut Vec<Widget>) {
             button(rect, Command::Fan(fan), label, app.config.fan == fan).with_icon(Icon::fan(fan)),
         );
     }
+    list.push(hidden(clean_rect(), Command::CleanMemory));
+    // The fan card leads to the curve and the rest of the fan controls.
+    list.push(hidden(small_card(1), Command::Screen(Screen::Performance)));
+}
+
+/// Frees memory, beside the amount in use.
+fn clean_rect() -> Rect {
+    let memory = small_card(0);
+    Rect::new(memory.x + memory.w - 94.0, memory.y + 33.0, 80.0, 26.0)
+}
+
+/// Card `i` of the row of four small ones.
+fn small_card(i: usize) -> Rect {
+    Rect::new(
+        18.0 + i as f32 * (SMALL_W + 12.0),
+        SMALL_Y,
+        SMALL_W,
+        SMALL_H,
+    )
 }
 
 /// Large telemetry card with temperature, load, power, clock and a history graph.
@@ -134,14 +155,6 @@ fn paint_units(canvas: &Canvas, app: &App, colors: (u32, u32)) {
 
 fn paint_small(canvas: &Canvas, app: &App, colors: (u32, u32)) {
     let r = &app.monitor.readings;
-    let rect = |i: usize| {
-        Rect::new(
-            18.0 + i as f32 * (SMALL_W + 12.0),
-            SMALL_Y,
-            SMALL_W,
-            SMALL_H,
-        )
-    };
     let big = |canvas: &Canvas, rect: Rect, text: &str| {
         canvas.bold(
             text,
@@ -162,12 +175,13 @@ fn paint_small(canvas: &Canvas, app: &App, colors: (u32, u32)) {
     };
 
     // Memory
-    let memory = rect(0);
+    let memory = small_card(0);
     card(canvas, memory, Text::Memory.get(), colors.0);
-    let (used, total) = r.memory;
+    let (used, total) = (shown_memory(app), r.memory.1);
     let pct = ((used as f64 / total.max(1) as f64) * 100.0).round() as u32;
     tag(canvas, memory, &format!("{pct}%"), MUTED);
     big(canvas, memory, &format!("{:.1} GB", gib(used)));
+    paint_button(canvas, app, clean_rect());
     let fraction = used as f32 / total.max(1) as f32;
     bar(
         canvas,
@@ -183,7 +197,7 @@ fn paint_small(canvas: &Canvas, app: &App, colors: (u32, u32)) {
     );
 
     // Fans
-    let fans = rect(1);
+    let fans = small_card(1);
     card(canvas, fans, Text::Fans.get(), colors.0);
     let fan_mode = match app.config.fan {
         FanControl::Auto => "AUTO",
@@ -203,7 +217,7 @@ fn paint_small(canvas: &Canvas, app: &App, colors: (u32, u32)) {
     );
 
     // Network
-    let network = rect(2);
+    let network = small_card(2);
     card(canvas, network, Text::Network.get(), colors.0);
     let (down, up) = r.network.unwrap_or_default();
     big(canvas, network, &rate_text(down));
@@ -221,7 +235,7 @@ fn paint_small(canvas: &Canvas, app: &App, colors: (u32, u32)) {
     );
 
     // Battery
-    let battery = rect(3);
+    let battery = small_card(3);
     card(canvas, battery, Text::BatteryTitle.get(), colors.0);
     tag(
         canvas,

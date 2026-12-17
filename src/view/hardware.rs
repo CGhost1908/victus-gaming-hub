@@ -4,6 +4,7 @@
 use victushub::config::FanControl;
 use victushub::text::{Text, fill};
 
+use super::cleaning::{freed_line, paint_icon_button, shown_memory};
 use super::{
     BORDER, CARD, Icon, MUTED, SURFACE, TEXT, Widget, bar, button, card, dash, gib, hidden,
 };
@@ -58,7 +59,14 @@ fn fan_box(fan: usize) -> Rect {
     label_box(fan == 1, 1)
 }
 
+/// Frees memory, in the corner of the memory box.
+fn clean_rect() -> Rect {
+    let memory = label_box(false, 2);
+    Rect::new(memory.x + memory.w - 38.0, memory.y + 22.0, 28.0, 28.0)
+}
+
 pub fn widgets(app: &App, list: &mut Vec<Widget>) {
+    list.push(hidden(clean_rect(), Command::CleanMemory));
     for fan in 0..2 {
         list.push(hidden(fan_rect(fan), Command::SelectFan(fan)));
         list.push(hidden(fan_box(fan), Command::SelectFan(fan)));
@@ -498,7 +506,7 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
         accent,
     );
 
-    let (used, total) = r.memory;
+    let (used, total) = (shown_memory(app), r.memory.1);
     let r_r2 = label_box(false, 2);
     paint_callout(
         canvas,
@@ -506,7 +514,7 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
             rect: r_r2,
             title: Text::Memory.get(),
             value: &format!("{:.1} GB", gib(used)),
-            sub: &format!("/ {:.1} GB", gib(total)),
+            sub: &freed_line(app).unwrap_or_else(|| format!("/ {:.1} GB", gib(total))),
             points: &[
                 (r_r2.x, r_r2.y + r_r2.h / 2.0),
                 (766.0, r_r2.y + r_r2.h / 2.0),
@@ -518,6 +526,7 @@ fn paint_callouts(canvas: &Canvas, app: &App, accent: u32) {
         },
         accent,
     );
+    paint_icon_button(canvas, app, clean_rect());
 }
 
 fn paint_panel(canvas: &Canvas, app: &App, colors: (u32, u32)) {

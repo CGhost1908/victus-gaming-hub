@@ -68,6 +68,22 @@ pub fn start() -> Result<()> {
     Ok(())
 }
 
+/// Runs every task in the root folder whose name `wanted` accepts.
+pub fn run_tasks(wanted: impl Fn(&str) -> bool) -> Result<()> {
+    let (_, folder) = root()?;
+    // SAFETY: COM calls on objects owned here; the collection counts from 1.
+    unsafe {
+        let tasks = folder.GetTasks(0)?;
+        for index in 1..=tasks.Count()? {
+            let task = tasks.get_Item(&VARIANT::from(index))?;
+            if wanted(&String::from_utf16_lossy(&task.Name()?)) {
+                task.Run(&VARIANT::default())?;
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn enable() -> Result<()> {
     let exe =
         install_copy().map_err(|error| windows::core::Error::new(E_FAIL, error.to_string()))?;

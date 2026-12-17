@@ -4,18 +4,27 @@ use std::path::PathBuf;
 
 use windows::core::Result;
 
+use std::process::Child;
+use std::sync::mpsc::{Receiver, TryRecvError};
+use std::time::Instant;
+
+use victushub::cleaning::Cleaning;
 use victushub::config::{Config, FanControl, Switch};
-use victushub::curve::LEVEL_MIN;
-use victushub::heat::HeatGuard;
+use victushub::curve::{LEVEL_MIN, Temps, auto_levels, fan_levels};
+use victushub::omen::Removal;
 use victushub::protocol::{FAN_LEVEL_CEILING, Mode};
+use victushub::smooth::Steady;
+use victushub::stall::{StallWatch, WARM_CPU};
 use victushub::text::{Text, fill};
 
 use victushub::color::hue_to_rgb;
 
 use crate::autostart;
 use crate::bios::Bios;
+use crate::cleaner::{self, Outcome};
 pub use crate::command::{Command, Screen};
-use crate::command::{fan_text, mode_text, switch_text, theme_text};
+use crate::command::{CurveFans, fan_text, mode_text, switch_text, theme_text};
+use crate::fans::{Fans, Order};
 use crate::feedback::{self, Found};
 use crate::monitor::CurveSensors;
 use crate::readings::Snapshot;
@@ -29,6 +38,12 @@ const DEFAULT_FAN_MAX: u8 = 55;
 const REAPPLY_EVERY: u32 = 30;
 /// Assumed when handing the fans back without a CPU or GPU temperature.
 const HANDOVER_TEMP: u32 = 70;
+/// Ticks to watch the fans after handing them back: 2.5 minutes, a little
+/// longer than the BIOS takes.
+const HANDOVER_TICKS: u8 = 50;
+/// Lowest level left behind on exit, as nobody watches the heat until the BIOS
+/// takes over.
+const UNWATCHED_LEVEL: u8 = 30;
 /// One press of + or - on a fan, in hundreds of RPM.
 const FAN_STEP: u8 = 2;
 
@@ -61,8 +76,29 @@ pub struct App {
     /// Battery overrides are active (Eco mode, light off).
     on_battery: bool,
     ticks: u32,
-    /// Holds the automatic fans at full speed while the machine is too hot.
-    heat: HeatGuard,
+    /// The speeds the app holds by temperature; `None` before the first one.
+    speeds: Option<[Steady; 2]>,
+    /// The app ran the fans by temperature at the last tick.
+    was_driving: bool,
+    /// The curve on screen is the GPU fan's own.
+    pub gpu_curve_shown: bool,
+    /// The bar asks whether the OMEN key should open this app.
+    pub offers_omen_key: bool,
+    /// A listener of OMEN Gaming Hub was ended since the start.
+    pub(crate) took_omen_key: bool,
+    /// That listener sets its own mode and fans when it starts, so ours have
+    /// to be sent again.
+    pub(crate) overridden: bool,
+    pub cleaning: Cleaning,
+    cleaned: Option<Receiver<Outcome>>,
+    pub omen_installed: bool,
+    pub omen_removal: Removal,
+    /// The program that removes OMEN Gaming Hub, until it is done.
+    pub(crate) removing: Option<Child>,
+    fans: Fans,
+    stall: StallWatch,
+    /// Ticks left until the BIOS has surely taken the fans back.
+    handover: u8,
 }
 
 /// Colour wheel degrees per rainbow step.
@@ -112,7 +148,20 @@ impl App {
             color_table: None,
             on_battery: false,
             ticks: 0,
-            heat: HeatGuard::default(),
+            speeds: None,
+            was_driving: false,
+            gpu_curve_shown: false,
+            offers_omen_key: false,
+            took_omen_key: false,
+            overridden: false,
+            cleaning: Cleaning::default(),
+            cleaned: None,
+            omen_installed: false,
+            omen_removal: Removal::default(),
+            removing: None,
+            fans: Fans::default(),
+            stall: StallWatch::default(),
+            handover: 0,
         };
         app.restore_saved();
         Ok(app)
@@ -129,9 +178,10 @@ impl App {
             self.message = self.error_text(&error);
         }
         self.check_power();
+        self.check_omen_hub();
     }
 
-    fn save(&mut self) {
+    pub(crate) fn save(&mut self) {
         let written = self
             .path
             .parent()
@@ -151,7 +201,9 @@ impl App {
         }
     }
 
-    fn set_mode(&self, mode: Mode) -> Result<()> {
+    fn set_mode(&mut self, mode: Mode) -> Result<()> {
+        // A mode switch can reset the fans.
+        self.fans.forget();
         self.bios.set_mode(mode)?;
         if self.config.is_on(Switch::PowerSync) {
             // Only works on the Balanced power plan; the BIOS mode is set anyway.
@@ -194,23 +246,27 @@ impl App {
             }
             Command::Fan(fan) => {
                 let before = self.config.fan;
-                let boosted = self.heat.active;
                 self.config = Config { fan, ..self.config };
-                // A new choice replaces whatever the guard was doing.
-                self.heat = HeatGuard::default();
+                self.speeds = None;
                 match fan {
-                    FanControl::Auto if before == FanControl::Auto && !boosted => {}
-                    FanControl::Auto => self.release_fans()?,
+                    FanControl::Auto if before == FanControl::Auto => {}
+                    FanControl::Auto if !self.drives() => self.release_fans()?,
                     _ => self.reapply_fan()?,
                 }
                 match fan {
-                    FanControl::Auto => Text::FanIsAuto,
+                    FanControl::Auto if self.drives() => Text::FanIsAuto,
+                    FanControl::Auto => Text::FanIsBios,
                     FanControl::Max => Text::FanIsMax,
                     FanControl::Curve => Text::FanIsCurve,
                     FanControl::Manual => Text::FanIsManual,
                 }
                 .get()
                 .into()
+            }
+            Command::Curve(fans) => {
+                self.gpu_curve_shown = fans == CurveFans::Gpu;
+                self.config = self.config.with_split_curves(fans != CurveFans::Both);
+                String::new()
             }
             Command::Theme(theme) => {
                 self.config = Config {
@@ -280,6 +336,19 @@ impl App {
                 let folder = self.path.parent().unwrap_or(&self.path);
                 feedback::open(&found, folder)?;
                 Text::FeedbackOpened.get().into()
+            }
+            Command::OmenHubChoice(this_app) => {
+                self.config = self.config.with_omen_key_answer(this_app);
+                self.offers_omen_key = false;
+                String::new()
+            }
+            Command::CleanMemory => {
+                self.clean_memory();
+                String::new()
+            }
+            Command::RemoveOmenHub => {
+                self.remove_omen_hub()?;
+                String::new()
             }
             Command::OmenKey(omen_key) => {
                 self.config = Config {
@@ -365,13 +434,9 @@ impl App {
             }
             // The tray registers or releases the hotkey.
             Switch::Overlay | Switch::Hud | Switch::TrayIcon => {}
-            // Turned on it acts at the next tick; turned off it lets go now.
-            Switch::HeatGuard => {
-                if !on && self.heat.active {
-                    self.release_fans()?;
-                }
-                self.heat = HeatGuard::default();
-            }
+            // The next tick takes the fans over or hands them back.
+            Switch::AutoFans => {}
+            Switch::BlockOmenHub => self.apply_omen_block(on),
             Switch::PowerSync => {
                 if on && let Some(mode) = self.effective_mode() {
                     system_hooks::sync_power_mode(mode);
@@ -389,28 +454,73 @@ impl App {
         Ok(fill(state.get(), &[switch_text(switch).get()]))
     }
 
-    fn reapply_fan(&mut self) -> Result<()> {
+    /// Whether the app sets the fans by temperature. Automatic ones only on the
+    /// charger: reading the GPU keeps it awake, which would drain the battery.
+    fn drives(&self) -> bool {
         match self.config.fan {
-            // Sending the mode again would drop the guard's full speed.
-            FanControl::Auto if self.heat.active => self.bios.set_max_fan(true),
-            FanControl::Auto => Ok(()),
-            FanControl::Max => self.bios.set_max_fan(true),
-            FanControl::Curve => self.step_curve(),
-            FanControl::Manual => {
-                let max = self.fan_max.max(LEVEL_MIN);
-                let levels = self.config.manual.map(|level| level.clamp(LEVEL_MIN, max));
-                self.bios.set_fan_levels(levels)
-            }
+            FanControl::Curve => true,
+            FanControl::Auto => self.config.is_on(Switch::AutoFans) && !self.on_battery,
+            FanControl::Max | FanControl::Manual => false,
         }
     }
 
-    fn step_curve(&mut self) -> Result<()> {
-        let Some((temp, load)) = self.sensors.read(&self.bios) else {
+    /// Sends the chosen fan setting again, whatever was sent before.
+    fn reapply_fan(&mut self) -> Result<()> {
+        self.fans.forget();
+        match self.config.fan {
+            FanControl::Max => self.fans.send(&self.bios, Order::Max),
+            FanControl::Manual => {
+                let max = self.fan_max.max(LEVEL_MIN);
+                let levels = self.config.manual.map(|level| level.clamp(LEVEL_MIN, max));
+                self.send_levels(levels)
+            }
+            FanControl::Auto | FanControl::Curve if self.drives() => match self.speeds {
+                Some(speeds) => self.send_levels(speeds.map(|speed| speed.level)),
+                None => self.step_fans(),
+            },
+            // The BIOS is in charge.
+            FanControl::Auto | FanControl::Curve => Ok(()),
+        }
+    }
+
+    fn send_levels(&mut self, levels: [u8; 2]) -> Result<()> {
+        self.fans.send(&self.bios, Order::Levels(levels))
+    }
+
+    /// What the chosen fan setting asks for at these readings.
+    fn wanted_levels(&self, temps: Temps, load: u32) -> Option<[u8; 2]> {
+        let config = self.config;
+        if config.fan != FanControl::Curve {
+            return auto_levels(temps, load, self.fan_max);
+        }
+        let gpu_curve = config.split_curves.then(|| config.fan_curve(true));
+        fan_levels(config.curve, gpu_curve, temps, load, self.fan_max)
+    }
+
+    /// The speed the fans run at now, as levels the app could send.
+    fn present_levels(&self) -> Option<[u8; 2]> {
+        let (cpu, gpu) = self.bios.fan_rpm().ok()?;
+        let max = self.fan_max.max(LEVEL_MIN);
+        let level = |rpm: u32| u8::try_from(rpm / 100).map_or(max, |l| l.clamp(LEVEL_MIN, max));
+        Some([cpu, gpu].map(level))
+    }
+
+    /// One step of the fans towards what the temperatures ask for.
+    fn step_fans(&mut self) -> Result<()> {
+        let (temps, load) = self.sensors.read(&self.bios);
+        let Some(wanted) = self.wanted_levels(temps, load) else {
             // Blind: send nothing, and the BIOS takes the fans back by itself.
             return Ok(());
         };
-        let level = self.config.curve.level(temp, load, self.fan_max);
-        self.bios.set_fan_levels([level, level])
+        let speeds: [Steady; 2] = match self.speeds {
+            Some(speeds) => std::array::from_fn(|i| speeds[i].next(wanted[i], self.fan_max)),
+            None => {
+                let present = self.present_levels().unwrap_or(wanted);
+                std::array::from_fn(|i| Steady::start(present[i], wanted[i]))
+            }
+        };
+        self.speeds = Some(speeds);
+        self.send_levels(speeds.map(|speed| speed.level))
     }
 
     /// Hands the fans back to the BIOS. No command does that at once: switching
@@ -418,38 +528,76 @@ impl App {
     /// the BIOS's two minute countdown runs out, so a level that suits the
     /// temperature is held until then. (Measured on a Victus 16.)
     fn release_fans(&mut self) -> Result<()> {
-        let temps = self.sensors.temps(&self.bios);
-        let hottest = [temps.cpu, temps.gpu].into_iter().flatten().max();
-        let temp = hottest.unwrap_or(HANDOVER_TEMP);
-        let level = self.config.curve.level(temp, 0, self.fan_max);
-        self.bios.set_fan_levels([level, level])
+        self.release_fans_above(LEVEL_MIN)
     }
 
-    /// Full speed for automatic fans on a hot machine. Only on the charger:
-    /// reading the GPU keeps it awake, which would drain the battery.
-    fn guard_heat(&mut self) -> Result<()> {
-        let wanted = self.config.is_on(Switch::HeatGuard)
-            && self.config.fan == FanControl::Auto
-            && (!self.on_battery || self.heat.active);
-        if !wanted {
+    /// The same, no slower than `lowest`.
+    fn release_fans_above(&mut self, lowest: u8) -> Result<()> {
+        let temps = self.sensors.temps(&self.bios);
+        let assumed = Temps {
+            cpu: Some(HANDOVER_TEMP),
+            ..Temps::default()
+        };
+        // The chassis sensor reads high long after the chips have cooled.
+        let known = Temps {
+            chassis: None,
+            ..temps
+        };
+        let levels = auto_levels(known, 0, self.fan_max)
+            .or_else(|| auto_levels(assumed, 0, self.fan_max))
+            .unwrap_or([LEVEL_MIN; 2]);
+        self.speeds = None;
+        self.handover = HANDOVER_TICKS;
+        self.fans.forget();
+        // Reading the GPU may have opened it only for this.
+        self.release_gpu();
+        let lowest = lowest.min(self.fan_max);
+        self.send_levels(levels.map(|level| level.max(lowest)))
+    }
+
+    /// Runs the fans by temperature, or hands them back once that ends.
+    fn control_fans(&mut self) -> Result<()> {
+        let drives = self.drives();
+        let ended = self.was_driving && !drives && self.config.fan == FanControl::Auto;
+        self.was_driving = drives;
+        if drives {
+            self.handover = 0;
+            self.step_fans()
+        } else if ended && self.handover == 0 {
+            self.release_fans()
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Gets the fans going again when they stand still although they should
+    /// turn: the app set a speed, or the CPU is warm.
+    fn watch_fans(&mut self) -> Result<()> {
+        let by_app = self.config.fan != FanControl::Auto || self.drives();
+        self.handover = self.handover.saturating_sub(1);
+        let expected = by_app
+            || self.handover > 0
+            || self.sensors.cpu_temp().is_some_and(|temp| temp >= WARM_CPU);
+        let rpm = if self.stall.wants_reading(expected) {
+            self.bios.fan_rpm().ok()
+        } else {
+            Some((0, 0))
+        };
+        let forced = self.stall.should_force();
+        self.stall = self.stall.next(rpm, expected);
+        if self.stall.should_force() {
+            self.fans.forget();
+            return self.fans.send(&self.bios, Order::Max);
+        }
+        // Also once full speed got them going, to return to the right speed.
+        if !forced && !self.stall.should_retry() {
             return Ok(());
         }
-        let next = self.heat.next(self.sensors.temps(&self.bios));
-        if next.active != self.heat.active {
-            if next.active {
-                self.bios.set_max_fan(true)?;
-            } else {
-                self.release_fans()?;
-            }
-            let text = if next.active {
-                Text::HeatGuardOn
-            } else {
-                Text::HeatGuardOff
-            };
-            self.message = text.get().into();
+        if by_app {
+            self.reapply_fan()
+        } else {
+            self.release_fans()
         }
-        self.heat = next;
-        Ok(())
     }
 
     /// Applies or lifts the battery rules when the charger is plugged or pulled.
@@ -471,6 +619,43 @@ impl App {
         };
     }
 
+    fn clean_memory(&mut self) {
+        if !self.cleaning.can_start(Instant::now()) {
+            return;
+        }
+        self.cleaned = Some(cleaner::start());
+        self.cleaning = Cleaning::Running {
+            since: Instant::now(),
+        };
+    }
+
+    /// Follows a cleaning; false once there is nothing left to animate.
+    pub fn follow_cleaning(&mut self) -> bool {
+        let now = Instant::now();
+        if let Some(receiver) = &self.cleaned {
+            let outcome = receiver.try_recv();
+            if outcome == Err(TryRecvError::Empty) {
+                return true;
+            }
+            self.cleaned = None;
+            self.cleaning = match outcome {
+                Ok((before, after)) => {
+                    // At once, not only with the next reading.
+                    self.monitor.readings.memory.0 = after;
+                    Cleaning::Done {
+                        before,
+                        after,
+                        at: now,
+                    }
+                }
+                Err(_) => Cleaning::Idle,
+            };
+        }
+        let used = self.monitor.readings.memory.0;
+        self.cleaning = self.cleaning.with_reading(used).at(now);
+        self.cleaning != Cleaning::Idle
+    }
+
     /// Background upkeep, every 3 seconds.
     pub fn tick(&mut self) {
         self.ticks = self.ticks.wrapping_add(1);
@@ -479,16 +664,19 @@ impl App {
             self.message.clear();
         }
         self.check_power();
-        let mut result = self.guard_heat();
-        if self.config.fan == FanControl::Curve {
-            result = result.and(self.step_curve());
-        }
-        if self.ticks.is_multiple_of(REAPPLY_EVERY) {
-            if let Some(mode) = self.effective_mode().filter(|m| *m != Mode::Balanced) {
+        self.check_omen_hub();
+        self.follow_omen_removal();
+        let mut result = self.control_fans();
+        let overridden = std::mem::take(&mut self.overridden);
+        if overridden || self.ticks.is_multiple_of(REAPPLY_EVERY) {
+            // Balanced lasts by itself unless something else has set a mode.
+            let mode = self.effective_mode();
+            if let Some(mode) = mode.filter(|m| overridden || *m != Mode::Balanced) {
                 result = result.and(self.bios.set_mode(mode));
             }
             result = result.and(self.reapply_fan());
         }
+        result = result.and(self.watch_fans());
         if let Err(error) = result {
             self.message = self.error_text(&error);
         }
@@ -501,15 +689,23 @@ impl App {
 
     /// Lets the GPU sleep once nothing needs its temperature.
     pub fn release_gpu(&mut self) {
-        if self.config.fan != FanControl::Curve && !self.config.is_on(Switch::HeatGuard) {
+        if !self.drives() {
             self.sensors.release_gpu();
         }
+    }
+
+    /// Moves one point of the curve on screen.
+    pub fn drag_curve(&mut self, index: usize, level: u8) {
+        let gpu = self.gpu_curve_shown;
+        let curve = self.config.fan_curve(gpu);
+        let moved = curve.with_point(index, level, self.fan_max);
+        self.config = self.config.with_fan_curve(gpu, moved);
     }
 
     /// Stores a dragged curve; applies it at once when the curve is active.
     pub fn commit_curve(&mut self) {
         if self.config.fan == FanControl::Curve
-            && let Err(error) = self.step_curve()
+            && let Err(error) = self.step_fans()
         {
             self.message = self.error_text(&error);
         }
@@ -519,9 +715,11 @@ impl App {
     /// Hands the fans back to the BIOS before exiting.
     pub fn shutdown(&mut self) {
         system_hooks::lock_windows_key(false);
-        if self.config.fan != FanControl::Auto || self.heat.active {
-            // If this fails the BIOS takes the fans back by itself after ~2 min.
-            let _ = self.release_fans();
+        // Also while the BIOS is still about to take over from an earlier choice.
+        let ours = self.config.fan != FanControl::Auto || self.drives() || self.handover > 0;
+        if ours && self.release_fans_above(UNWATCHED_LEVEL).is_err() {
+            // Failing twice, the BIOS still takes the fans back after ~2 min.
+            let _ = self.release_fans_above(UNWATCHED_LEVEL);
         }
     }
 }
