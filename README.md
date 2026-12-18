@@ -81,6 +81,9 @@ BIOS commands. Confirmed so far:
 | --- | --- |
 | Victus 16-r0xxx (i5-13500H, RTX 4060) | `8BBE` |
 
+Older Victus 16-d and 16-e boards (`88EE`, `88F8`, `8A25`, `8A26`) only offer Auto
+and Max fans: their BIOS has no fan levels, so Curve and Manual are not available.
+
 **Tried it on another one? Please tell us.** Settings → **Send feedback** opens a
 GitHub issue with your laptop's details already filled in: model, board, BIOS,
 CPU, GPU and which features were detected. No serial number or user name. You

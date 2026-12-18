@@ -117,6 +117,16 @@ impl App {
         let config = std::fs::read_to_string(&path)
             .map(|text| Config::parse(&text))
             .unwrap_or_default();
+        // A choice this laptop cannot follow, saved on another one.
+        let levels_only = matches!(config.fan, FanControl::Curve | FanControl::Manual);
+        let config = if levels_only && !bios.has_fan_levels() {
+            Config {
+                fan: FanControl::Auto,
+                ..config
+            }
+        } else {
+            config
+        };
         let fan_max = bios
             .fan_max_level()
             .unwrap_or(DEFAULT_FAN_MAX)
@@ -244,6 +254,9 @@ impl App {
                 self.reapply_fan()?;
                 mode_text(mode).get().into()
             }
+            Command::Fan(FanControl::Curve | FanControl::Manual) if !self.bios.has_fan_levels() => {
+                Text::NoFanLevels.get().into()
+            }
             Command::Fan(fan) => {
                 let before = self.config.fan;
                 self.config = Config { fan, ..self.config };
@@ -361,6 +374,9 @@ impl App {
     }
 
     fn step_fan(&mut self, fan: usize, direction: i8) -> Result<String> {
+        if !self.bios.has_fan_levels() {
+            return Ok(Text::NoFanLevels.get().into());
+        }
         let mut manual = self.config.manual;
         if self.config.fan != FanControl::Manual {
             // Start from what the fans do now, so the first press is gentle.
@@ -457,6 +473,9 @@ impl App {
     /// Whether the app sets the fans by temperature. Automatic ones only on the
     /// charger: reading the GPU keeps it awake, which would drain the battery.
     fn drives(&self) -> bool {
+        if !self.bios.has_fan_levels() {
+            return false;
+        }
         match self.config.fan {
             FanControl::Curve => true,
             FanControl::Auto => self.config.is_on(Switch::AutoFans) && !self.on_battery,
@@ -533,6 +552,12 @@ impl App {
 
     /// The same, no slower than `lowest`.
     fn release_fans_above(&mut self, lowest: u8) -> Result<()> {
+        if !self.bios.has_fan_levels() {
+            // Max off hands these fans straight back.
+            self.speeds = None;
+            self.fans.forget();
+            return self.bios.set_max_fan(false);
+        }
         let temps = self.sensors.temps(&self.bios);
         let assumed = Temps {
             cpu: Some(HANDOVER_TEMP),

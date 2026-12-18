@@ -17,6 +17,8 @@ pub struct Bios {
     methods_class: IWbemClassObject,
     instance_path: BSTR,
     policy: u8,
+    /// A board with only max fan on or off, see `is_older_board`.
+    older: bool,
 }
 
 fn fail(message: String) -> windows::core::Error {
@@ -165,6 +167,8 @@ impl Bios {
                 methods_class,
                 instance_path,
                 policy: 0,
+                older: crate::sensors::hardware_text(r"\BIOS", "BaseBoardProduct")
+                    .is_some_and(|board| is_older_board(&board)),
             };
             bios.policy = *bios
                 .call(TYPE_DESIGN_DATA, &[], 128)?
@@ -266,7 +270,7 @@ impl Bios {
     }
 
     pub fn set_max_fan(&self, on: bool) -> Result<()> {
-        if on {
+        if on && !self.older {
             // Same unlock as for manual levels.
             self.call(TYPE_FAN_COUNT, &[0; 4], 4)?;
         }
@@ -275,8 +279,20 @@ impl Bios {
             .map(|_| ())
     }
 
+    /// Whether the fans take levels, or only max on and off.
+    pub fn has_fan_levels(&self) -> bool {
+        !self.older
+    }
+
     /// (CPU, GPU) fan speed in RPM.
     pub fn fan_rpm(&self) -> Result<(u32, u32)> {
+        if self.older {
+            let speed = |fan: u8| {
+                fan_speed_rpm(&self.call(TYPE_FAN_SPEED, &[fan], 128)?)
+                    .ok_or_else(|| fail("fan data too short".into()))
+            };
+            return Ok((speed(0)?, speed(1)?));
+        }
         let data = self.call(TYPE_GET_FAN_LEVEL, &[0; 4], 128)?;
         match data.get(..2) {
             Some(&[cpu, gpu]) => Ok((u32::from(cpu) * 100, u32::from(gpu) * 100)),

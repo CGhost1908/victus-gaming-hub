@@ -49,6 +49,7 @@ texts! {
     FanIsMax: "Fans: max";
     FanIsCurve: "Fans: custom curve";
     FanIsManual: "Fans: manual";
+    NoFanLevels: "This laptop only lets apps choose Auto or Max for the fans";
     CpuFan: "CPU fan";
     GpuFan: "GPU fan";
     BothFans: "Both fans";

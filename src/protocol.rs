@@ -13,6 +13,24 @@ pub const TYPE_SET_FAN_LEVEL: u32 = 0x2E;
 pub const TYPE_FAN_COUNT: u32 = 0x10;
 pub const TYPE_FAN_TABLE: u32 = 0x2F;
 pub const TYPE_SENSOR: u32 = 0x23;
+/// One fan's speed in RPM, on the older boards below.
+pub const TYPE_FAN_SPEED: u32 = 0x11;
+
+/// Victus 16-d and 16-e boards. Their BIOS has no fan levels: only max fan
+/// on or off, and the speed is read per fan (see Linux `hp-wmi`).
+const OLDER_BOARDS: [&str; 4] = ["88EE", "88F8", "8A25", "8A26"];
+
+pub fn is_older_board(board: &str) -> bool {
+    OLDER_BOARDS.contains(&board.trim().to_ascii_uppercase().as_str())
+}
+
+/// RPM from a `TYPE_FAN_SPEED` reply: bytes 2 and 3, high byte first.
+pub fn fan_speed_rpm(data: &[u8]) -> Option<u32> {
+    match data.get(2..4) {
+        Some(&[high, low]) => Some(u32::from(u16::from_be_bytes([high, low]))),
+        _ => None,
+    }
+}
 
 pub const CMD_BIOS_READ: u32 = 0x1;
 pub const CMD_BIOS_WRITE: u32 = 0x2;
@@ -105,6 +123,21 @@ pub fn gpu_payload(mode: Mode, slowdown_temp: u8) -> [u8; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knows_the_older_boards() {
+        assert!(is_older_board("8A25"));
+        assert!(is_older_board(" 8a26 "));
+        assert!(!is_older_board("8BBE"));
+        assert!(!is_older_board(""));
+    }
+
+    #[test]
+    fn reads_fan_speed_replies() {
+        // A reply seen on board 8A25: 2013 RPM.
+        assert_eq!(fan_speed_rpm(&[45, 0x3C, 0x07, 0xDD, 0, 0]), Some(2013));
+        assert_eq!(fan_speed_rpm(&[45, 0x3C, 0x07]), None);
+    }
 
     #[test]
     fn legacy_policy_uses_zero_and_one() {
