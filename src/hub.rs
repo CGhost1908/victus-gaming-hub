@@ -15,7 +15,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, Result, w};
 
-use victushub::layout::fit_scale;
+use victushub::layout::{fit_scale, keep_inside};
 use victushub::text::Text;
 
 use crate::app::{App, Command};
@@ -128,21 +128,23 @@ pub fn show() -> Result<()> {
             return Ok(());
         }
         let session = Session::start().ok_or_else(windows::core::Error::from_thread)?;
-        let theme = with_app(|app| app.config.theme).unwrap_or_default();
+        let (theme, saved) =
+            with_app(|app| (app.config.theme, app.config.window)).unwrap_or_default();
         RESOURCES.set(Some(Resources {
             art: Art::load(theme),
             _session: session,
         }));
 
         let instance = tray::register_class(w!("VictusHubWindow"), Some(window_proc))?;
-        // Created hidden, then sized for the monitor it landed on.
+        // Created hidden where it was last left, then sized for that monitor.
+        let (x, y) = saved.unwrap_or((CW_USEDEFAULT, CW_USEDEFAULT));
         let window = CreateWindowExW(
             WINDOW_EX_STYLE::default(),
             w!("VictusHubWindow"),
             w!("Victus Gaming Hub"),
             STYLE,
-            CW_USEDEFAULT,
-            CW_USEDEFAULT,
+            x,
+            y,
             view::WIDTH,
             view::HEIGHT,
             None,
@@ -150,7 +152,7 @@ pub fn show() -> Result<()> {
             Some(instance),
             None,
         )?;
-        resize(window, None);
+        resize(window, saved);
         set_window_icon(window, theme);
         WINDOW.set(window);
         set_frame(window);
@@ -180,7 +182,7 @@ unsafe fn set_frame(window: HWND) {
 }
 
 /// Sizes the window for its monitor's DPI, never larger than the work area.
-/// Without `position` it is centred.
+/// Without `position` it is centred; with one it is kept inside the work area.
 unsafe fn resize(window: HWND, position: Option<(i32, i32)>) {
     let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
@@ -203,14 +205,33 @@ unsafe fn resize(window: HWND, position: Option<(i32, i32)>) {
     let scale = fit_scale(dpi, available, (view::WIDTH, view::HEIGHT));
     let width = (view::WIDTH as f32 * scale).round() as i32 + extra_w;
     let height = (view::HEIGHT as f32 * scale).round() as i32 + extra_h;
-    let (x, y) = position.unwrap_or((
-        work.left + (work.right - work.left - width) / 2,
-        work.top + (work.bottom - work.top - height) / 2,
-    ));
+    let area = (work.left, work.top, work.right, work.bottom);
+    let (x, y) = match position {
+        Some(position) => keep_inside(position, (width, height), area),
+        None => (
+            work.left + (work.right - work.left - width) / 2,
+            work.top + (work.bottom - work.top - height) / 2,
+        ),
+    };
     let flags = SWP_NOZORDER | SWP_NOACTIVATE;
     // Fails only for a destroyed window.
     let _ = SetWindowPos(window, None, x, y, width, height, flags);
     let _ = InvalidateRect(Some(window), None, false);
+}
+
+/// Saves where the user dragged the window, so it opens there next time.
+unsafe fn remember_position(window: HWND) {
+    let mut rect = RECT::default();
+    if IsIconic(window).as_bool() || GetWindowRect(window, &mut rect).is_err() {
+        return;
+    }
+    let position = Some((rect.left, rect.top));
+    with_app(|app| {
+        if app.config.window != position {
+            app.config.window = position;
+            app.save();
+        }
+    });
 }
 
 /// Physical pixels per logical unit, from the size the window actually has.
@@ -453,6 +474,7 @@ unsafe extern "system" fn window_proc(
             resize(window, Some((suggested.left, suggested.top)));
         }
         WM_DISPLAYCHANGE => resize(window, None),
+        WM_EXITSIZEMOVE => remember_position(window),
         WM_NCHITTEST => return hit_test(window, lparam),
         WM_MOUSELEAVE => set_hover(window, None, None),
         WM_MOUSEMOVE => {

@@ -152,6 +152,8 @@ pub struct Config {
     pub hud: HudStyle,
     /// How the Alt + X side panel looks.
     pub panel: PanelStyle,
+    /// Top left corner of the main window when it was last moved.
+    pub window: Option<(i32, i32)>,
 }
 
 impl Default for Config {
@@ -175,6 +177,7 @@ impl Default for Config {
             rainbow: false,
             hud: HudStyle::default(),
             panel: PanelStyle::default(),
+            window: None,
         }
     }
 }
@@ -223,6 +226,11 @@ fn name_of<T: PartialEq>(table: &[(&'static str, T)], value: T) -> Option<&'stat
         .iter()
         .find(|(_, item)| *item == value)
         .map(|&(key, _)| key)
+}
+
+fn parse_point(value: &str) -> Option<(i32, i32)> {
+    let (x, y) = value.split_once(',')?;
+    Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
 }
 
 fn curve_text(curve: Curve) -> String {
@@ -365,6 +373,10 @@ impl Config {
                 split_curves: value == "on",
                 ..self
             },
+            "window" => Config {
+                window: parse_point(value).or(self.window),
+                ..self
+            },
             "manual" => Config {
                 manual: parse_manual(value).unwrap_or(self.manual),
                 ..self
@@ -420,6 +432,9 @@ impl Config {
         text.push_str(&format!("rainbow={rainbow}\n"));
         text.push_str(&self.hud.to_text());
         text.push_str(&self.panel.to_text());
+        if let Some((x, y)) = self.window {
+            text.push_str(&format!("window={x},{y}\n"));
+        }
         for switch in Switch::ALL {
             let state = if self.is_on(switch) { "on" } else { "off" };
             text.push_str(&format!("{}={state}\n", switch.key()));
@@ -554,6 +569,17 @@ mod tests {
     fn broken_or_unsafe_values_fall_back_to_defaults() {
         let text = "theme=pink\nmode=turbo\ncurve=50,40,30,20,10\ncurve=1,2\ngpu_curve=9,9\nmanual=5,99\nwinkey_lock=maybe\nnoise";
         assert_eq!(Config::parse(text), Config::default());
+    }
+
+    #[test]
+    fn window_position_is_saved_and_empty_by_default() {
+        assert_eq!(Config::default().window, None);
+        let moved = Config {
+            window: Some((-1200, 40)),
+            ..Config::default()
+        };
+        assert_eq!(Config::parse(&moved.to_text()), moved);
+        assert_eq!(Config::parse("window=12").window, None);
     }
 
     #[test]
