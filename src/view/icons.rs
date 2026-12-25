@@ -37,6 +37,8 @@ pub enum Icon {
     Side(bool),
     /// A screen with a bar along its top.
     BarShape,
+    Clock,
+    Battery,
 }
 
 const WIDTH: f32 = 1.6;
@@ -201,6 +203,17 @@ pub fn draw(canvas: &Canvas, icon: Icon, (x, y): (f32, f32), color: u32) {
             canvas.outline(Rect::new(x - 8.0, y - 6.0, 16.0, 12.0), 1.5, color, WIDTH);
             let left = if right { x + 2.0 } else { x - 7.0 };
             canvas.fill(Rect::new(left, y - 5.0, 5.0, 10.0), 0.0, color);
+        }
+        Icon::Clock => {
+            ring(8.0, 0.0, 360.0);
+            path(&[(0.0, -4.5), (0.0, 0.5), (3.5, 2.5)]);
+        }
+        Icon::Battery => {
+            canvas.outline(Rect::new(x - 8.0, y - 4.5, 14.0, 9.0), 1.5, color, WIDTH);
+            path(&[(8.0, -1.5), (8.0, 1.5)]);
+            for offset in [-5.0, -2.0, 1.0] {
+                path(&[(offset, -1.5), (offset, 1.5)]);
+            }
         }
         Icon::BarShape => {
             canvas.outline(Rect::new(x - 8.0, y - 6.0, 16.0, 12.0), 1.5, color, WIDTH);

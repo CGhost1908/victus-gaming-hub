@@ -20,6 +20,7 @@ use windows::core::{HSTRING, PCWSTR, Result, w};
 use victushub::config::{FanControl, OmenKey, Switch, Theme, next_mode};
 use victushub::protocol::Mode;
 use victushub::text::{Text, fill};
+use victushub::web::{Access, ORDERS, Order};
 
 use crate::app::{App, Command};
 use crate::command::Screen;
@@ -29,6 +30,7 @@ use crate::hud;
 use crate::omen_hub;
 use crate::omen_key::{self, WM_OMEN_KEY};
 use crate::overlay;
+use crate::phone::{self, Phone, WM_PHONE};
 
 const WM_TRAY: u32 = WM_APP + 1;
 /// Sent by a second launch to open the window of the running one.
@@ -51,12 +53,17 @@ const TIMER_RAINBOW: usize = 3;
 const RAINBOW_MS: u32 = 150;
 const MENU_OVERLAY: usize = 7;
 const MENU_HUD: usize = 8;
+/// Retries a phone's wish that arrived while the app was inside a BIOS call.
+const TIMER_PHONE: usize = 4;
+const PHONE_RETRY_MS: u32 = 50;
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
     static NOTICE: Cell<HWND> = const { Cell::new(HWND(std::ptr::null_mut())) };
     static NOTICE_TEXT: RefCell<String> = const { RefCell::new(String::new()) };
     static MAIN: Cell<HWND> = const { Cell::new(HWND(std::ptr::null_mut())) };
+    static PHONE: RefCell<Option<Phone>> = const { RefCell::new(None) };
+    static PHONE_ORDER: Cell<usize> = const { Cell::new(0) };
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
 }
 
@@ -169,6 +176,7 @@ pub fn execute(command: Command) -> Option<String> {
     sync_overlay_hotkey();
     sync_hud();
     sync_rainbow();
+    sync_phone();
     Some(text)
 }
 
@@ -191,6 +199,53 @@ fn execute_with_notice(command: Command) {
         );
         let _ = InvalidateRect(Some(notice), None, true);
         SetTimer(Some(MAIN.get()), TIMER_HIDE_NOTICE, NOTICE_MS, None);
+    }
+}
+
+/// Opens or closes the port to match the setting, and looks up the address.
+fn sync_phone() {
+    let Some(config) = with_app(|app| app.config) else {
+        return;
+    };
+    let access = PHONE.with_borrow_mut(|phone| {
+        if phone.as_ref().map(Phone::key) != config.phone_key {
+            // Closed first: a new key uses the same port.
+            *phone = None;
+            *phone = config
+                .phone_key
+                .and_then(|key| Phone::start(MAIN.get(), key, config).ok());
+        }
+        match (phone, config.phone_key) {
+            (_, None) => Access::Off,
+            (None, Some(_)) => Access::Failed,
+            (Some(_), Some(_)) => phone::access(),
+        }
+    });
+    with_app(|app| app.phone = access);
+    publish_phone();
+}
+
+/// Tells the phone page what the app is set to.
+fn publish_phone() {
+    PHONE.with_borrow(|phone| {
+        if let Some(phone) = phone {
+            with_app(|app| phone.publish(app.config, &app.message));
+        }
+    });
+}
+
+fn phone_order(index: usize) {
+    let Some(&(_, order)) = ORDERS.get(index) else {
+        return;
+    };
+    let command = match order {
+        Order::Mode(mode) => Command::Mode(mode),
+        Order::Fan(fan) => Command::Fan(fan),
+    };
+    if execute(command).is_none() {
+        PHONE_ORDER.set(index);
+        // SAFETY: the main window lives as long as the message loop.
+        unsafe { SetTimer(Some(MAIN.get()), TIMER_PHONE, PHONE_RETRY_MS, None) };
     }
 }
 
@@ -372,12 +427,18 @@ unsafe extern "system" fn main_proc(
         WM_HOTKEY => menu_command(wparam.0),
         WM_TIMER if wparam.0 == TIMER_UPKEEP => {
             with_app(App::tick);
+            publish_phone();
         }
         WM_TIMER if wparam.0 == TIMER_RAINBOW => {
             let shown = with_app(|app| app.rainbow_step() && app.screen == Screen::Light);
             if shown == Some(true) {
                 hub::redraw();
             }
+        }
+        WM_PHONE => phone_order(wparam.0),
+        WM_TIMER if wparam.0 == TIMER_PHONE => {
+            let _ = KillTimer(Some(window), TIMER_PHONE);
+            phone_order(PHONE_ORDER.get());
         }
         WM_TIMER if wparam.0 == TIMER_HIDE_NOTICE => {
             let _ = KillTimer(Some(window), TIMER_HIDE_NOTICE);
@@ -392,6 +453,7 @@ unsafe extern "system" fn main_proc(
             overlay::destroy();
             hub::destroy();
             let _ = hud::sync(false);
+            PHONE.set(None);
             with_app(App::shutdown);
             with_app(App::give_omen_key_back);
             remove_tray(window);
@@ -549,6 +611,7 @@ pub fn run(open_window: bool) -> Result<()> {
         sync_hud();
         sync_overlay_hotkey();
         sync_rainbow();
+        sync_phone();
         SetTimer(Some(window), TIMER_UPKEEP, UPKEEP_MS, None);
         // A first start shows the window even from the installer's `--tray`,
         // to ask for the performance mode.

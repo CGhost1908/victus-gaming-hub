@@ -28,6 +28,7 @@ mod app {
         pub screen: Screen,
         pub selected_fan: usize,
         pub autostart: bool,
+        pub phone: victushub::web::Access,
         pub panel_tab: bool,
         pub gpu_curve_shown: bool,
         pub offers_omen_key: bool,
@@ -117,6 +118,7 @@ fn sample(theme: Theme, screen: Screen) -> app::App {
         screen,
         selected_fan: 0,
         autostart: true,
+        phone: victushub::web::Access::Off,
         panel_tab: false,
         gpu_curve_shown: false,
         offers_omen_key: false,
@@ -220,6 +222,11 @@ fn main() {
     let mut app = sample(Theme::Fire, Screen::Panel);
     app.ask_mode = true;
     app.hovered_mode = Some(victushub::protocol::Mode::Eco);
+    render(&app, &name, size, view::paint);
+    let name = format!("{folder}/PhoneOn.png").replace('/', r"\\");
+    let mut app = sample(Theme::Fire, Screen::Phone);
+    app.config.phone_key = Some([0xA5; 16]);
+    app.phone = victushub::web::Access::Ready("http://192.168.1.20:8722/".into());
     render(&app, &name, size, view::paint);
     let name = format!("{folder}/OverlayBare.png").replace('/', r"\\");
     let mut app = sample(Theme::Fire, Screen::Overlay);

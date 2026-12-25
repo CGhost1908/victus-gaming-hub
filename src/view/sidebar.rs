@@ -14,7 +14,7 @@ const ITEM_Y: f32 = 84.0;
 const ITEM_H: f32 = 40.0;
 /// Extra space before a group of items, where a separator is drawn.
 const GROUP_GAP: f32 = 17.0;
-const GROUP_STARTS: [Screen; 2] = [Screen::Light, Screen::Settings];
+const GROUP_STARTS: [Screen; 2] = [Screen::Light, Screen::Phone];
 
 fn label(screen: Screen) -> String {
     match screen {
@@ -84,6 +84,10 @@ pub(super) fn icon(canvas: &Canvas, screen: Screen, (x, y): (f32, f32), color: u
         Screen::Overlay => {
             frame(-8.0, -7.0, 16.0, 13.0);
             frame(0.0, -4.0, 5.0, 3.0);
+        }
+        Screen::Phone => {
+            frame(-5.0, -8.0, 10.0, 16.0);
+            line((-1.0, 5.0), (1.0, 5.0));
         }
         Screen::Settings => {
             canvas.arc((x, y), 4.0, (0.0, 360.0), color, 1.6);

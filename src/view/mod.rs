@@ -12,6 +12,7 @@ mod monitor;
 pub mod overlay;
 mod panel;
 mod performance;
+mod phone;
 mod settings;
 mod sidebar;
 mod system;
@@ -188,7 +189,7 @@ pub struct Art {
     theme: Theme,
 }
 
-fn logo_png(theme: Theme) -> &'static [u8] {
+pub fn logo_png(theme: Theme) -> &'static [u8] {
     match theme {
         Theme::Blue => include_bytes!("../../assets/logo_blue.png"),
         Theme::Fire => include_bytes!("../../assets/logo_fire.png"),
@@ -260,6 +261,7 @@ fn screen_widgets(app: &App) -> Vec<Widget> {
         Screen::Light => light::widgets(app, &mut list),
         Screen::System => system::widgets(app, &mut list),
         Screen::Overlay => gaming::widgets(app, &mut list),
+        Screen::Phone => phone::widgets(app, &mut list),
         Screen::Settings => settings::widgets(app, &mut list),
     }
     list
@@ -559,6 +561,7 @@ pub fn paint(canvas: &Canvas, app: &App, art: &Art) {
         Screen::Light => light::paint(canvas, app),
         Screen::System => system::paint(canvas, app),
         Screen::Overlay => gaming::paint(canvas, app, art),
+        Screen::Phone => phone::paint(canvas, app),
         Screen::Settings => settings::paint(canvas, app, art),
     }
     for widget in screen_widgets(app) {

@@ -1,8 +1,8 @@
 # Victus Gaming Hub
 
 A small, offline replacement for OMEN Gaming Hub on the HP Victus 16, written in
-Rust with plain Win32 and GDI+. One exe under 1 MB, no UI framework, no account,
-no network connections.
+Rust with plain Win32 and GDI+. One exe under 1 MB, no UI framework, no account.
+It connects to nothing; only the optional phone page listens on your own network.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
@@ -18,9 +18,18 @@ no network connections.
 - **Performance bar** over games (Alt + C): FPS, temperatures, RAM, fan speed
 - **Side panel** over games (Alt + X): live values and quick switches
 - Both overlays can be moved, resized and recoloured, with adjustable background opacity
+- **[Phone page](#phone-page)**: watch and control the laptop from a phone on the same Wi-Fi,
+  or stand the phone beside it as a full-screen monitor
 - Its own action for the OMEN key, four themes, start with Windows
 
 ![Overlay settings](docs/screenshots/overlay.png)
+
+### Your phone as a monitor
+
+![The phone page in display mode](docs/screenshots/phone-display.png)
+
+Scan a QR code and the phone shows live temperatures, load, clocks, power and fans.
+No app to install and no account. [How it works](#phone-page).
 
 ## Resource use
 
@@ -140,6 +149,40 @@ The same by hand (it can be reinstalled from the Microsoft Store):
 Get-AppxPackage AD2F1837.OMENCommandCenter | Remove-AppxPackage
 ```
 
+### Phone page
+
+Newer than release 0.3.1: until the next release, [build it yourself](#build).
+
+<table>
+<tr>
+<th width="32%">On the phone</th>
+<th width="68%">On the laptop</th>
+</tr>
+<tr>
+<td><img src="docs/screenshots/phone-page.png" alt="The page on an upright phone"></td>
+<td><img src="docs/screenshots/phone.png" alt="The Phone screen with its QR code and options"><br><br>
+<img src="docs/screenshots/phone-buttons.png" alt="Display mode with its buttons shown"></td>
+</tr>
+</table>
+
+1. Open the **Phone** screen in the app and turn access on. It is off by default.
+2. Connect the phone to the same network and scan the QR code.
+3. The page opens in the phone's browser. Add it to the home screen to keep it.
+
+The page shows the live values, switches the mode and sets the fans to Auto or Max,
+nothing else. It works while the app runs, also from the tray.
+
+**Display** fills the phone's screen with the values, on pure black for AMOLED. The
+buttons slide away by themselves and a tap brings them back.
+
+The Phone screen also lets you choose which parts the page shows, when the buttons hide
+(after 5 or 15 seconds, or never) and whether the phone may change anything or only watch.
+
+The app then listens on TCP port 8722 and answers only private network addresses. If
+Windows Firewall asks, allow it. The code holds a random key; turning access off makes
+it useless and turning it on creates a new one. The connection is plain HTTP, so use
+it only on a network you trust.
+
 ## Hotkeys
 
 | Keys | Action |
@@ -166,6 +209,7 @@ Pushing a tag such as `v0.1.0` builds and publishes a release.
 | `src/gdip.rs`, `src/layered.rs` | drawing and the see-through overlay windows |
 | `src/hub.rs`, `src/tray.rs`, `src/hud.rs`, `src/overlay.rs` | windows, tray, hotkeys |
 | `src/app.rs`, `src/config.rs` | state and saved settings |
+| `src/web.rs`, `src/phone.rs`, `assets/phone.html` | phone page: rules, server, page |
 | `src/bios.rs`, `src/pawn.rs`, `src/sensors.rs` | hardware access |
 
 Hardware notes: the keyboard is single-zone (one colour for all keys), fans are
@@ -195,6 +239,9 @@ Logo design: [u/realdro_](https://www.reddit.com/user/realdro_) and
 `assets/IntelMSR.bin` and `assets/AMDFamily17.bin` are from
 [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules),
 LGPL-2.1 (`assets/PawnIO-Modules-COPYING.txt`).
+
+The QR code is made with [qrcodegen](https://crates.io/crates/qrcodegen) by Project
+Nayuki, MIT.
 
 Not affiliated with or endorsed by HP. HP, Victus and OMEN are trademarks of HP.
 The OMEN Gaming Hub logo is HP's and is shown only to identify it in the

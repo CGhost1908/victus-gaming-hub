@@ -3,7 +3,9 @@
 use crate::curve::{Curve, LEVEL_MIN};
 use crate::hudstyle::HudStyle;
 use crate::panelstyle::PanelStyle;
+use crate::phonestyle::PhoneStyle;
 use crate::protocol::{FAN_LEVEL_CEILING, Mode};
+use crate::web::{Key, key_text, parse_key};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Theme {
@@ -152,8 +154,12 @@ pub struct Config {
     pub hud: HudStyle,
     /// How the Alt + X side panel looks.
     pub panel: PanelStyle,
+    /// What the phone page shows and allows.
+    pub phone: PhoneStyle,
     /// Top left corner of the main window when it was last moved.
     pub window: Option<(i32, i32)>,
+    /// Lets a phone in; there only while phone access is on.
+    pub phone_key: Option<Key>,
 }
 
 impl Default for Config {
@@ -177,7 +183,9 @@ impl Default for Config {
             rainbow: false,
             hud: HudStyle::default(),
             panel: PanelStyle::default(),
+            phone: PhoneStyle::default(),
             window: None,
+            phone_key: None,
         }
     }
 }
@@ -226,6 +234,14 @@ fn name_of<T: PartialEq>(table: &[(&'static str, T)], value: T) -> Option<&'stat
         .iter()
         .find(|(_, item)| *item == value)
         .map(|&(key, _)| key)
+}
+
+pub fn mode_key(mode: Mode) -> &'static str {
+    name_of(&MODES, mode).unwrap_or_default()
+}
+
+pub fn fan_key(fan: FanControl) -> &'static str {
+    name_of(&FANS, fan).unwrap_or_default()
 }
 
 fn parse_point(value: &str) -> Option<(i32, i32)> {
@@ -377,6 +393,10 @@ impl Config {
                 window: parse_point(value).or(self.window),
                 ..self
             },
+            "phone_key" => Config {
+                phone_key: parse_key(value),
+                ..self
+            },
             "manual" => Config {
                 manual: parse_manual(value).unwrap_or(self.manual),
                 ..self
@@ -384,6 +404,7 @@ impl Config {
             _ => Config {
                 hud: self.hud.apply(key, value),
                 panel: self.panel.apply(key, value),
+                phone: self.phone.apply(key, value),
                 ..self
             },
         }
@@ -432,8 +453,12 @@ impl Config {
         text.push_str(&format!("rainbow={rainbow}\n"));
         text.push_str(&self.hud.to_text());
         text.push_str(&self.panel.to_text());
+        text.push_str(&self.phone.to_text());
         if let Some((x, y)) = self.window {
             text.push_str(&format!("window={x},{y}\n"));
+        }
+        if let Some(key) = self.phone_key {
+            text.push_str(&format!("phone_key={}\n", key_text(key)));
         }
         for switch in Switch::ALL {
             let state = if self.is_on(switch) { "on" } else { "off" };
@@ -461,6 +486,17 @@ mod tests {
             Switch::BlockOmenHub,
         ];
         assert!(writes.into_iter().all(|switch| !config.is_on(switch)));
+    }
+
+    #[test]
+    fn phone_access_is_saved_and_off_by_default() {
+        assert_eq!(Config::default().phone_key, None);
+        let on = Config {
+            phone_key: Some([0xA5; 16]),
+            ..Config::default()
+        };
+        assert_eq!(Config::parse(&on.to_text()), on);
+        assert_eq!(Config::parse("phone_key=short").phone_key, None);
     }
 
     #[test]

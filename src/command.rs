@@ -3,6 +3,7 @@
 use victushub::config::{FanControl, OmenKey, Switch, Theme};
 use victushub::hudstyle::HudStyle;
 use victushub::panelstyle::PanelStyle;
+use victushub::phonestyle::PhoneStyle;
 use victushub::protocol::Mode;
 use victushub::text::Text;
 
@@ -15,17 +16,19 @@ pub enum Screen {
     Light,
     System,
     Overlay,
+    Phone,
     Settings,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 7] = [
+    pub const ALL: [Screen; 8] = [
         Screen::Panel,
         Screen::Hardware,
         Screen::Performance,
         Screen::Light,
         Screen::System,
         Screen::Overlay,
+        Screen::Phone,
         Screen::Settings,
     ];
 
@@ -37,6 +40,7 @@ impl Screen {
             Screen::Light => Text::KeyboardLight,
             Screen::System => Text::System,
             Screen::Overlay => Text::Overlay,
+            Screen::Phone => Text::Phone,
             Screen::Settings => Text::Settings,
         }
     }
@@ -75,6 +79,10 @@ pub enum Command {
     /// Asks for a second click, then uninstalls OMEN Gaming Hub.
     RemoveOmenHub,
     Autostart(bool),
+    /// Lets phones on the same network in, or locks them all out.
+    Phone(bool),
+    /// What the phone page shows and allows.
+    PhoneStyle(PhoneStyle),
     /// A new look for the performance bar.
     Hud(HudStyle),
     /// A new look for the side panel.

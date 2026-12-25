@@ -32,7 +32,13 @@ fn tile(card: Rect, i: usize, height: f32) -> Rect {
     Rect::new(x, y, width, height)
 }
 
-fn tile_widget(rect: Rect, command: Command, label: Text, icon: Icon, active: bool) -> Widget {
+pub(super) fn tile_widget(
+    rect: Rect,
+    command: Command,
+    label: Text,
+    icon: Icon,
+    active: bool,
+) -> Widget {
     Widget {
         rect,
         command,

@@ -16,6 +16,7 @@ use victushub::protocol::{FAN_LEVEL_CEILING, Mode};
 use victushub::smooth::Steady;
 use victushub::stall::{StallWatch, WARM_CPU};
 use victushub::text::{Text, fill};
+use victushub::web::Access;
 
 use victushub::color::hue_to_rgb;
 
@@ -27,6 +28,7 @@ use crate::command::{CurveFans, fan_text, mode_text, switch_text, theme_text};
 use crate::fans::{Fans, Order};
 use crate::feedback::{self, Found};
 use crate::monitor::CurveSensors;
+use crate::phone;
 use crate::readings::Snapshot;
 use crate::sensors;
 use crate::system_hooks;
@@ -63,6 +65,8 @@ pub struct App {
     pub selected_fan: usize,
     /// Whether the logon task exists.
     pub autostart: bool,
+    /// Whether a phone can connect, and where.
+    pub phone: Access,
     /// The Overlay screen shows the side panel's options.
     pub panel_tab: bool,
     /// No mode chosen yet: the window asks for one and shows nothing else.
@@ -153,6 +157,7 @@ impl App {
             screen: Screen::default(),
             selected_fan: 0,
             autostart: autostart::is_enabled(),
+            phone: Access::default(),
             panel_tab: false,
             hue: 0.0,
             color_table: None,
@@ -335,6 +340,17 @@ impl App {
                     autostart::disable()?;
                 }
                 self.autostart = on;
+                String::new()
+            }
+            Command::Phone(on) => {
+                // The tray opens or closes the port. A new key each time.
+                self.config.phone_key = if on { Some(phone::new_key()?) } else { None };
+                if on { Text::PhoneOn } else { Text::PhoneNowOff }
+                    .get()
+                    .into()
+            }
+            Command::PhoneStyle(style) => {
+                self.config.phone = style;
                 String::new()
             }
             Command::OpenApp | Command::CloseOverlay => String::new(),

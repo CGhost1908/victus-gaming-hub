@@ -35,6 +35,7 @@ texts! {
     Performance: "Performance";
     KeyboardLight: "Keyboard light";
     System: "System";
+    Phone: "Phone";
     Settings: "Settings";
     // Modes and fans
     Eco: "Eco";
@@ -228,6 +229,35 @@ texts! {
     OmenRemoved: "OMEN Gaming Hub was removed. The Microsoft Store has it if you want it back.";
     OmenRemoveFailed: "Windows could not remove OMEN Gaming Hub. Try Windows Settings > Apps.";
     OmenKeyBlocked: "OMEN Gaming Hub is blocked, so this key cannot open it.";
+    // Phone
+    PhoneTitle: "PHONE ACCESS";
+    PhoneCodeTitle: "QR CODE";
+    PhoneSwitch: "Show this laptop on a phone";
+    PhoneControl: "Let the phone change the mode and fans";
+    PhoneHideTitle: "HIDE BUTTONS IN DISPLAY MODE";
+    PhoneHideShort: "After 5 s";
+    PhoneHideLong: "After 15 s";
+    PhoneHideNever: "Never";
+    PhoneHideNote: "Tapping the phone's screen brings them back.";
+    PartClock: "Clock";
+    PartGraphs: "Graphs";
+    PartFans: "Fans";
+    PartMemory: "Memory";
+    PartNetwork: "Network";
+    PartBattery: "Battery";
+    PhoneOn: "Phone access: on";
+    PhoneNowOff: "Phone access: off";
+    PhoneOff: "Turn on phone access to see the code";
+    PhoneFailed: "Port 8722 is used by another program";
+    PhoneNoNetwork: "Connect this laptop to your network first";
+    PhoneStepWifi: "1. Connect the phone to the same Wi-Fi as this laptop.";
+    PhoneStepScan: "2. Scan the code with the phone's camera and open the link.";
+    PhoneStepSave: "3. Add the page to the home screen to keep it.";
+    PhoneCan: "The page shows live readings. If allowed, it sets the mode, and the fans to Auto or Max.";
+    PhoneRunning: "It works while this app runs, also from the tray.";
+    PhonePrivate: "Anyone with this code can use the page, so do not share it.";
+    PhoneRevoke: "Turning access off locks every phone out; turning it on makes a new code.";
+    PhoneTrusted: "The connection is not encrypted. Use it only on a network you trust.";
     Hotkeys: "HOTKEYS";
     MaxFanToggle: "Toggle max fan";
 }

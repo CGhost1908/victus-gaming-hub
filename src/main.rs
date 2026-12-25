@@ -22,6 +22,7 @@ mod omen_hub;
 mod omen_key;
 mod overlay;
 mod pawn;
+mod phone;
 mod processes;
 mod readings;
 mod sampler;
