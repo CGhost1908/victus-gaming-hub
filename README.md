@@ -151,8 +151,6 @@ Get-AppxPackage AD2F1837.OMENCommandCenter | Remove-AppxPackage
 
 ### Phone page
 
-Newer than release 0.3.1: until the next release, [build it yourself](#build).
-
 1. Open the **Phone** screen in the app and turn access on. It is off by default.
 2. Connect the phone to the same network and scan the QR code.
 3. The page opens in the phone's browser. Add it to the home screen to keep it.
