@@ -153,21 +153,23 @@ Get-AppxPackage AD2F1837.OMENCommandCenter | Remove-AppxPackage
 
 Newer than release 0.3.1: until the next release, [build it yourself](#build).
 
-<table>
-<tr>
-<th width="32%">On the phone</th>
-<th width="68%">On the laptop</th>
-</tr>
-<tr>
-<td><img src="docs/screenshots/phone-page.png" alt="The page on an upright phone"></td>
-<td><img src="docs/screenshots/phone.png" alt="The Phone screen with its QR code and options"><br><br>
-<img src="docs/screenshots/phone-buttons.png" alt="Display mode with its buttons shown"></td>
-</tr>
-</table>
-
 1. Open the **Phone** screen in the app and turn access on. It is off by default.
 2. Connect the phone to the same network and scan the QR code.
 3. The page opens in the phone's browser. Add it to the home screen to keep it.
+
+![The Phone screen of the app with its QR code and options](docs/screenshots/phone.png)
+
+<table>
+<tr>
+<th width="32%">Phone page</th>
+<th width="68%">Display mode, buttons hidden and shown</th>
+</tr>
+<tr>
+<td><img src="docs/screenshots/phone-page.png" alt="The page on an upright phone"></td>
+<td><img src="docs/screenshots/phone-display.png" alt="Display mode"><br>
+<img src="docs/screenshots/phone-buttons.png" alt="Display mode with its buttons shown"></td>
+</tr>
+</table>
 
 The page shows the live values, switches the mode and sets the fans to Auto or Max,
 nothing else. It works while the app runs, also from the tray.
