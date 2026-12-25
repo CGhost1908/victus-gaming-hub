@@ -24,13 +24,6 @@ It connects to nothing; only the optional phone page listens on your own network
 
 ![Overlay settings](docs/screenshots/overlay.png)
 
-### Your phone as a monitor
-
-![The phone page in display mode](docs/screenshots/phone-display.png)
-
-Scan a QR code and the phone shows live temperatures, load, clocks, power and fans.
-No app to install and no account. [How it works](#phone-page).
-
 ## Resource use
 
 ![Memory and CPU of Victus Gaming Hub compared with OMEN Gaming Hub](docs/usage.png)
@@ -49,6 +42,13 @@ for like test.
 
 The window only exists while it is open; closing it hands its memory back and
 leaves a small tray process.
+
+## Your phone as a monitor
+
+![The phone page in display mode](docs/screenshots/phone-display.png)
+
+Scan a QR code and the phone shows live temperatures, load, clocks, power and fans.
+No app to install and no account. [How it works](#phone-page).
 
 ## Screenshots
 
