@@ -102,7 +102,11 @@ texts! {
     Discrete: "Discrete (NVIDIA)";
     Other: "Other";
     CoreTemps: "CORE TEMPERATURES";
-    NoCores: "Core temperatures need the PawnIO driver";
+    GetPawnIo: "Get PawnIO for CPU temperature";
+    PawnIoNote: "The processor's own readings need the PawnIO driver.";
+    PawnIoAfter: "The readings appear a few seconds after it is installed.";
+    PawnIoFailed: "PawnIO could not read this processor. Settings > Send feedback tells us why";
+    NoCores: "Core temperatures are not available";
     CoresIntelOnly: "Core temperatures are read on Intel processors only";
     // Performance
     ModeTitle: "PERFORMANCE MODE";

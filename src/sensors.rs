@@ -236,7 +236,22 @@ pub fn power() -> Power {
 
 /// A string under `HKLM\HARDWARE\DESCRIPTION\System`.
 pub fn hardware_text(subkey: &str, value: &str) -> Option<String> {
-    let key = HSTRING::from(format!(r"HARDWARE\DESCRIPTION\System{subkey}"));
+    machine_text(&format!(r"HARDWARE\DESCRIPTION\System{subkey}"), value)
+}
+
+/// Such as "25H2, build 26200".
+pub fn windows_version() -> Option<String> {
+    let text = |value| machine_text(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", value);
+    let build = text("CurrentBuild")?;
+    Some(format!(
+        "{}, build {build}",
+        text("DisplayVersion").unwrap_or_default()
+    ))
+}
+
+/// A text value below HKEY_LOCAL_MACHINE.
+fn machine_text(key: &str, value: &str) -> Option<String> {
+    let key = HSTRING::from(key);
     let name = HSTRING::from(value);
     let mut buffer = [0u16; 128];
     let mut size = (buffer.len() * 2) as u32;

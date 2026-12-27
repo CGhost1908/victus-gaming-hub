@@ -86,3 +86,23 @@ pub struct Snapshot {
     pub history: Histories,
     pub info: Info,
 }
+
+/// Whether the PawnIO driver gives the processor's own readings.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum CpuDriver {
+    Ready,
+    NotInstalled,
+    /// Installed, but it did not work here; the step and its error.
+    Failed(String),
+}
+
+impl CpuDriver {
+    /// For the device report.
+    pub fn report(&self) -> String {
+        match self {
+            CpuDriver::Ready => "working".into(),
+            CpuDriver::NotInstalled => "not installed".into(),
+            CpuDriver::Failed(why) => format!("installed, failed: {why}"),
+        }
+    }
+}

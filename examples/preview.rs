@@ -30,6 +30,7 @@ mod app {
         pub autostart: bool,
         pub phone: victushub::web::Access,
         pub panel_tab: bool,
+        pub cpu_driver: super::readings::CpuDriver,
         pub gpu_curve_shown: bool,
         pub offers_omen_key: bool,
         pub cleaning: victushub::cleaning::Cleaning,
@@ -120,6 +121,7 @@ fn sample(theme: Theme, screen: Screen) -> app::App {
         autostart: true,
         phone: victushub::web::Access::Off,
         panel_tab: false,
+        cpu_driver: CpuDriver::Ready,
         gpu_curve_shown: false,
         offers_omen_key: false,
         cleaning: victushub::cleaning::Cleaning::Idle,
@@ -218,6 +220,18 @@ fn main() {
     );
     app.gpu_curve_shown = true;
     render(&app, &name, size, view::paint);
+    for (name, driver) in [
+        ("NoPawnIo", CpuDriver::NotInstalled),
+        ("PawnIoFailed", CpuDriver::Failed(String::new())),
+    ] {
+        let name = format!("{folder}/{name}.png").replace('/', r"\\");
+        let mut app = sample(Theme::Fire, Screen::Panel);
+        app.cpu_driver = driver;
+        app.monitor.info.cpu = "AMD Ryzen 5 5600H with Radeon Graphics".into();
+        app.monitor.readings.cpu.package = None;
+        app.monitor.readings.cpu.cores.clear();
+        render(&app, &name, size, view::paint);
+    }
     let name = format!("{folder}/Welcome.png").replace('/', r"\\");
     let mut app = sample(Theme::Fire, Screen::Panel);
     app.ask_mode = true;

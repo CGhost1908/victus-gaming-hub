@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Instant;
 
 use victushub::cleaning::Cleaning;
-use victushub::config::{Config, FanControl, Switch};
+use victushub::config::{Config, FanControl, Switch, fan_key, mode_key};
 use victushub::curve::{LEVEL_MIN, Temps, auto_levels, fan_levels};
 use victushub::omen::Removal;
 use victushub::protocol::{FAN_LEVEL_CEILING, Mode};
@@ -29,7 +29,7 @@ use crate::fans::{Fans, Order};
 use crate::feedback::{self, Found};
 use crate::monitor::CurveSensors;
 use crate::phone;
-use crate::readings::Snapshot;
+use crate::readings::{CpuDriver, Snapshot};
 use crate::sensors;
 use crate::system_hooks;
 
@@ -69,6 +69,8 @@ pub struct App {
     pub phone: Access,
     /// The Overlay screen shows the side panel's options.
     pub panel_tab: bool,
+    /// Whether the driver behind the processor's own readings works.
+    pub cpu_driver: CpuDriver,
     /// No mode chosen yet: the window asks for one and shows nothing else.
     pub ask_mode: bool,
     /// The choice under the pointer while asking.
@@ -113,6 +115,14 @@ fn config_path() -> PathBuf {
     base.join("VictusHub").join("config.txt")
 }
 
+fn driver_hint(driver: &CpuDriver) -> &'static str {
+    match driver {
+        CpuDriver::Ready => "",
+        CpuDriver::NotInstalled => Text::NoPawnIo.get(),
+        CpuDriver::Failed(_) => Text::PawnIoFailed.get(),
+    }
+}
+
 impl App {
     pub fn new() -> Result<App> {
         let bios = Bios::connect()?;
@@ -136,13 +146,11 @@ impl App {
             .unwrap_or(DEFAULT_FAN_MAX)
             .min(FAN_LEVEL_CEILING);
         let mut sensors = CurveSensors::new();
-        let hint = if sensors.has_cpu_sensor() {
-            ""
-        } else {
-            Text::NoPawnIo.get()
-        };
+        let cpu_driver = sensors.cpu_driver();
+        let hint = driver_hint(&cpu_driver);
         let mut app = App {
             ask_mode: config.mode.is_none(),
+            cpu_driver,
             hovered_mode: None,
             graphics: bios.graphics_mode().ok(),
             backlight: bios.backlight_on().ok(),
@@ -354,10 +362,22 @@ impl App {
                 String::new()
             }
             Command::OpenApp | Command::CloseOverlay => String::new(),
+            Command::GetPawnIo => {
+                feedback::website("https://pawnio.eu")?;
+                String::new()
+            }
             Command::Feedback => {
                 let found = Found {
                     info: &self.monitor.info,
                     readings: &self.monitor.readings,
+                    cpu_driver: &self.cpu_driver,
+                    fan_levels: self.bios.has_fan_levels().then_some(self.fan_max),
+                    settings: format!(
+                        "mode {}, fans {}",
+                        self.config.mode.map_or("none", mode_key),
+                        fan_key(self.config.fan)
+                    ),
+                    omen_hub: self.omen_installed,
                     keyboard_color: self.color.is_some(),
                     backlight: self.backlight.is_some(),
                     graphics: self.graphics.is_some(),
@@ -700,9 +720,13 @@ impl App {
     /// Background upkeep, every 3 seconds.
     pub fn tick(&mut self) {
         self.ticks = self.ticks.wrapping_add(1);
-        // The hint goes once PawnIO has been installed.
-        if self.message == Text::NoPawnIo.get() && self.sensors.has_cpu_sensor() {
-            self.message.clear();
+        // The hint and the button go once PawnIO has been installed.
+        if self.cpu_driver != CpuDriver::Ready {
+            let state = self.sensors.cpu_driver();
+            if self.message == driver_hint(&self.cpu_driver) {
+                self.message = driver_hint(&state).into();
+            }
+            self.cpu_driver = state;
         }
         self.check_power();
         self.check_omen_hub();

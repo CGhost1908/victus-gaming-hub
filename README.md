@@ -95,9 +95,10 @@ and Max fans: their BIOS has no fan levels, so Curve and Manual are not availabl
 
 **Tried it on another one? Please tell us.** Settings → **Send feedback** opens a
 GitHub issue with your laptop's details already filled in: model, board, BIOS,
-CPU, GPU and which features were detected. No serial number or user name. You
-see the whole text before submitting, and the app itself sends nothing. We add
-confirmed models to this list.
+CPU, GPU, Windows version, how the app was installed, the PawnIO state, the fan
+and mode settings, whether OMEN Gaming Hub is installed and which features were
+detected. No serial number or user name. You see the whole text before submitting,
+and the app itself sends nothing. We add confirmed models to this list.
 
 ## Install
 

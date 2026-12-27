@@ -6,18 +6,36 @@ use victushub::report::Device;
 use windows::Win32::Foundation::E_FAIL;
 use windows::core::{Error, Result};
 
-use crate::readings::{Info, Readings};
+use crate::install;
+use crate::readings::{CpuDriver, Info, Readings};
+use crate::sensors::windows_version;
 
 /// What the app found on this laptop.
 pub struct Found<'a> {
     pub info: &'a Info,
     pub readings: &'a Readings,
+    pub cpu_driver: &'a CpuDriver,
+    /// The top fan level where the BIOS takes levels.
+    pub fan_levels: Option<u8>,
+    pub settings: String,
+    pub omen_hub: bool,
     pub keyboard_color: bool,
     pub backlight: bool,
     pub graphics: bool,
 }
 
 impl Found<'_> {
+    fn fans(&self) -> String {
+        let kind = self.fan_levels.map_or_else(
+            || "Auto and Max only".into(),
+            |top| format!("levels up to {top}"),
+        );
+        match self.readings.rpm {
+            Some((cpu, gpu)) => format!("{kind}, now {cpu} / {gpu} RPM"),
+            None => kind,
+        }
+    }
+
     fn device(&self) -> Device {
         Device {
             version: env!("CARGO_PKG_VERSION").into(),
@@ -26,6 +44,12 @@ impl Found<'_> {
             bios: self.info.bios.clone(),
             cpu: self.info.cpu.clone(),
             gpu: self.info.gpu.clone(),
+            setup: install::source(),
+            windows: windows_version().unwrap_or_default(),
+            fans: self.fans(),
+            settings: self.settings.clone(),
+            omen_hub: self.omen_hub,
+            pawnio: self.cpu_driver.report(),
             works: vec![
                 (
                     "CPU temperature (PawnIO)",
@@ -47,6 +71,16 @@ pub fn windows_folder() -> PathBuf {
 
 fn failed(error: std::io::Error) -> Error {
     Error::new(E_FAIL, error.to_string())
+}
+
+/// Opens a page in the user's browser, through Explorer so that it does not
+/// run as administrator.
+pub fn website(url: &str) -> Result<()> {
+    std::process::Command::new(windows_folder().join("explorer.exe"))
+        .arg(url)
+        .spawn()
+        .map_err(failed)?;
+    Ok(())
 }
 
 /// Writes a shortcut into `folder` and lets Explorer open it. Explorer runs

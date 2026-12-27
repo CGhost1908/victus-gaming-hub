@@ -13,6 +13,7 @@ use super::{
 use crate::app::App;
 use crate::command::{Command, Screen};
 use crate::gdip::{Align, Canvas, Rect, argb};
+use crate::readings::CpuDriver;
 
 const CPU_CARD: Rect = Rect::new(18.0, 66.0, 466.0, 196.0);
 const GPU_CARD: Rect = Rect::new(496.0, 66.0, 466.0, 196.0);
@@ -23,6 +24,10 @@ const QUICK: Rect = Rect::new(18.0, 392.0, 444.0, 238.0);
 const CORES: Rect = Rect::new(474.0, 392.0, 488.0, 238.0);
 
 pub fn widgets(app: &App, list: &mut Vec<Widget>) {
+    if offers_pawnio(app) {
+        let label = Text::GetPawnIo.get();
+        list.push(button(PAWNIO, Command::GetPawnIo, label, false));
+    }
     let modes = [
         (Mode::Eco, Text::Eco.get()),
         (Mode::Balanced, Text::Balanced.get()),
@@ -321,11 +326,28 @@ pub fn graphics_label(mode: Option<u8>) -> &'static str {
     }
 }
 
+const PAWNIO: Rect = Rect::new(CORES.x + 104.0, CORES.y + 122.0, CORES.w - 208.0, 38.0);
+
+/// Offered for the processors the app can read through the driver.
+fn offers_pawnio(app: &App) -> bool {
+    let cpu = &app.monitor.info.cpu;
+    app.cpu_driver == CpuDriver::NotInstalled && (cpu.contains("Intel") || cpu.contains("Ryzen"))
+}
+
 fn paint_cores(canvas: &Canvas, app: &App, colors: (u32, u32)) {
     card(canvas, CORES, Text::CoreTemps.get(), colors.0);
     let cores = &app.monitor.readings.cpu.cores;
+    if offers_pawnio(app) {
+        for (note, y) in [(Text::PawnIoNote, 78.0), (Text::PawnIoAfter, 172.0)] {
+            let rect = Rect::new(CORES.x + 14.0, CORES.y + y, CORES.w - 28.0, 20.0);
+            canvas.text(note.get(), rect, 12.0, MUTED, Align::Center);
+        }
+        return;
+    }
     if cores.is_empty() {
-        let note = if app.monitor.info.cpu.contains("AMD") {
+        let note = if matches!(app.cpu_driver, CpuDriver::Failed(_)) {
+            Text::PawnIoFailed.get()
+        } else if app.monitor.info.cpu.contains("AMD") {
             Text::CoresIntelOnly.get()
         } else {
             Text::NoCores.get()

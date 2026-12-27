@@ -90,6 +90,40 @@ fn register(exe: &Path) -> Result<()> {
     }
 }
 
+/// How the app got onto this laptop, by what each way leaves behind.
+pub fn source() -> String {
+    let installed = autostart::installed_exe();
+    if !std::env::current_exe().is_ok_and(|exe| exe == installed) {
+        return "not installed, exe run directly".into();
+    }
+    let mut key = HKEY::default();
+    // SAFETY: a constant key, closed at once when it opened.
+    let registered = unsafe {
+        let opened = RegOpenKeyW(HKEY_LOCAL_MACHINE, UNINSTALL_KEY, &mut key).is_ok();
+        if opened {
+            let _ = RegCloseKey(key);
+        }
+        opened
+    };
+    let ways = [
+        (registered, "winget or --install"),
+        // Only install.ps1 puts its own icon file beside the exe.
+        (
+            installed.with_file_name("logo.ico").exists(),
+            "install script",
+        ),
+    ];
+    let found: Vec<&str> = ways
+        .iter()
+        .filter_map(|&(left, way)| left.then_some(way))
+        .collect();
+    if found.is_empty() {
+        "exe, then Start with Windows".into()
+    } else {
+        found.join(" and ")
+    }
+}
+
 fn com() -> Result<()> {
     // SAFETY: once, on the only thread, before any COM object is made.
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok() }

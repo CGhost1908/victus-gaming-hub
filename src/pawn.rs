@@ -6,10 +6,11 @@
 //! `AMDFamily17.bin` is used only to read the Ryzen temperature. The AMD path
 //! follows the published formula but has not yet been run on an AMD laptop.
 
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{
-    CloseHandle, FreeLibrary, HANDLE, HMODULE, WAIT_ABANDONED, WAIT_OBJECT_0,
+    CloseHandle, E_FAIL, FreeLibrary, HANDLE, HMODULE, WAIT_ABANDONED, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
@@ -23,7 +24,7 @@ use windows::core::{HRESULT, HSTRING, PCSTR, s, w};
 
 use victushub::{msr, smn};
 
-use crate::readings::CpuReading;
+use crate::readings::{CpuDriver, CpuReading};
 
 const INTEL: &[u8] = include_bytes!("../assets/IntelMSR.bin");
 const AMD: &[u8] = include_bytes!("../assets/AMDFamily17.bin");
@@ -49,7 +50,8 @@ type Close = unsafe extern "system" fn(HANDLE) -> HRESULT;
 /// The sensor, looked for again while it is missing: PawnIO may be installed
 /// while the app runs, which it always does.
 pub struct Driver {
-    sensor: Option<CpuSensor>,
+    /// The sensor, or why there is none.
+    sensor: Result<CpuSensor, CpuDriver>,
     tried: Instant,
 }
 
@@ -62,11 +64,21 @@ impl Driver {
     }
 
     pub fn sensor(&mut self) -> Option<&mut CpuSensor> {
-        if self.sensor.is_none() && self.tried.elapsed() >= RETRY {
+        if self.sensor.is_err() && self.tried.elapsed() >= RETRY {
             self.tried = Instant::now();
             self.sensor = CpuSensor::open();
         }
-        self.sensor.as_mut()
+        self.sensor.as_mut().ok()
+    }
+
+    /// Looks for the driver again if it was missing.
+    pub fn state(&mut self) -> CpuDriver {
+        self.sensor();
+        self.sensor
+            .as_ref()
+            .err()
+            .cloned()
+            .unwrap_or(CpuDriver::Ready)
     }
 }
 
@@ -86,6 +98,10 @@ pub struct CpuSensor {
     tj_max: u32,
     energy_unit: f64,
     last_energy: Option<(u64, Instant)>,
+}
+
+fn failed(step: &str, error: HRESULT) -> CpuDriver {
+    CpuDriver::Failed(format!("{step} {:08X}", error.0))
 }
 
 unsafe fn symbol<T: Copy>(library: HMODULE, name: PCSTR) -> Option<T> {
@@ -122,39 +138,57 @@ fn install_dir() -> String {
 }
 
 impl CpuSensor {
-    /// None when PawnIO is not installed or the CPU is neither an Intel nor a
+    /// Fails when PawnIO is not installed or the CPU is neither an Intel nor a
     /// Ryzen. Each module refuses to load on the other vendor's processor.
-    pub fn open() -> Option<CpuSensor> {
-        Self::intel().or_else(Self::amd)
+    pub fn open() -> Result<CpuSensor, CpuDriver> {
+        Self::intel().or_else(|intel| match (intel, Self::amd()) {
+            (CpuDriver::Failed(intel), Err(CpuDriver::Failed(amd))) => {
+                Err(CpuDriver::Failed(format!("Intel {intel}; AMD {amd}")))
+            }
+            (_, amd) => amd,
+        })
     }
 
-    fn intel() -> Option<CpuSensor> {
+    fn intel() -> Result<CpuSensor, CpuDriver> {
         let mut sensor = Self::with_module(INTEL)?;
-        sensor.tj_max = msr::tj_max(sensor.read(msr::TEMPERATURE_TARGET)?);
+        sensor.tj_max = msr::tj_max(
+            sensor
+                .execute_one(s!("ioctl_read_msr"), msr::TEMPERATURE_TARGET)
+                .map_err(|error| failed("read", error))?,
+        );
         sensor.energy_unit = sensor
             .read(msr::RAPL_POWER_UNIT)
             .map_or(0.0, msr::energy_unit);
-        Some(sensor)
+        Ok(sensor)
     }
 
-    fn amd() -> Option<CpuSensor> {
+    fn amd() -> Result<CpuSensor, CpuDriver> {
         let mut sensor = Self::with_module(AMD)?;
         // SAFETY: a constant name; the handle is closed when `sensor` drops.
-        let lock = unsafe { CreateMutexW(None, false, w!("Global\\Access_PCI")) }.ok()?;
+        let lock = unsafe { CreateMutexW(None, false, w!("Global\\Access_PCI")) }
+            .map_err(|error| failed("lock", error.code()))?;
         sensor.kind = Kind::Amd(lock);
         // A register that cannot be read or makes no sense means no sensor.
-        sensor.amd_temperature()?;
-        Some(sensor)
+        let register = sensor
+            .amd_register()
+            .map_err(|error| failed("read", error))?;
+        if smn::temperature(register).is_none() {
+            return Err(CpuDriver::Failed(format!("value {register:08X}")));
+        }
+        Ok(sensor)
     }
 
-    fn with_module(module: &[u8]) -> Option<CpuSensor> {
-        let path = HSTRING::from(format!(
-            r"{}\PawnIOLib.dll",
-            install_dir().trim_end_matches('\\')
-        ));
+    fn with_module(module: &[u8]) -> Result<CpuSensor, CpuDriver> {
+        let path = format!(r"{}\PawnIOLib.dll", install_dir().trim_end_matches('\\'));
         unsafe {
             let flags = LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32;
-            let library = LoadLibraryExW(&path, None, flags).ok()?;
+            let library = LoadLibraryExW(&HSTRING::from(&path), None, flags).map_err(|error| {
+                if Path::new(&path).exists() {
+                    failed("library", error.code())
+                } else {
+                    CpuDriver::NotInstalled
+                }
+            })?;
             let functions = (|| {
                 Some((
                     symbol::<Open>(library, s!("pawnio_open"))?,
@@ -165,12 +199,13 @@ impl CpuSensor {
             })();
             let Some((open, load, execute, close)) = functions else {
                 let _ = FreeLibrary(library);
-                return None;
+                return Err(failed("library", E_FAIL));
             };
             let mut handle = HANDLE::default();
-            if open(&mut handle).is_err() {
+            let opened = open(&mut handle);
+            if opened.is_err() {
                 let _ = FreeLibrary(library);
-                return None;
+                return Err(failed("open", opened));
             }
             let sensor = CpuSensor {
                 kind: Kind::Intel,
@@ -183,37 +218,42 @@ impl CpuSensor {
                 last_energy: None,
             };
             // Dropping `sensor` on failure closes the handle and the library.
-            if load(handle, module.as_ptr(), module.len()).is_err() {
-                return None;
+            let loaded = load(handle, module.as_ptr(), module.len());
+            if loaded.is_err() {
+                return Err(failed("module", loaded));
             }
-            Some(sensor)
+            Ok(sensor)
         }
     }
 
     fn amd_temperature(&self) -> Option<u32> {
+        self.amd_register().ok().and_then(smn::temperature)
+    }
+
+    fn amd_register(&self) -> Result<u64, HRESULT> {
         let Kind::Amd(lock) = self.kind else {
-            return None;
+            return Err(E_FAIL);
         };
         // SAFETY: the handle lives as long as `self`; it is released below.
         let wait = unsafe { WaitForSingleObject(lock, PCI_WAIT_MS) };
         if wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED {
-            return None;
+            return Err(HRESULT::from_components(1, 7, WAIT_TIMEOUT.0));
         }
         let value = self.execute_one(s!("ioctl_read_smn"), smn::CUR_TEMP);
         // SAFETY: this thread took the lock just above.
         unsafe {
             let _ = ReleaseMutex(lock);
         }
-        value.and_then(smn::temperature)
+        value
     }
 
     /// One register on the processor this thread runs on.
     fn read(&self, register: u32) -> Option<u64> {
-        self.execute_one(s!("ioctl_read_msr"), register)
+        self.execute_one(s!("ioctl_read_msr"), register).ok()
     }
 
     /// A module function taking one number and returning one.
-    fn execute_one(&self, function: PCSTR, argument: u32) -> Option<u64> {
+    fn execute_one(&self, function: PCSTR, argument: u32) -> Result<u64, HRESULT> {
         let input = [u64::from(argument)];
         let mut output = [0u64];
         let mut returned = 0;
@@ -229,7 +269,12 @@ impl CpuSensor {
                 &mut returned,
             )
         };
-        (status.is_ok() && returned == 1).then_some(output[0])
+        status.ok().map_err(|error| error.code())?;
+        if returned == 1 {
+            Ok(output[0])
+        } else {
+            Err(E_FAIL)
+        }
     }
 
     /// Thermal readings of every logical processor, one by one.

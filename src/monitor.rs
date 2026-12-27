@@ -6,7 +6,7 @@ use victushub::smooth::{Recent, Trend};
 
 use crate::bios::Bios;
 use crate::pawn::Driver;
-use crate::readings::{Battery, Histories, Info, Readings, Snapshot};
+use crate::readings::{Battery, CpuDriver, Histories, Info, Readings, Snapshot};
 use crate::sensors::{self, Gpu};
 
 pub struct Monitor {
@@ -161,9 +161,8 @@ impl CurveSensors {
         }
     }
 
-    /// Looks for the driver again if it was missing.
-    pub fn has_cpu_sensor(&mut self) -> bool {
-        self.cpu.sensor().is_some()
+    pub fn cpu_driver(&mut self) -> CpuDriver {
+        self.cpu.state()
     }
 
     /// Every temperature that answers, each on its own and without its short
