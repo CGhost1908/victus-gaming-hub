@@ -4,6 +4,8 @@ A small, offline replacement for OMEN Gaming Hub on the HP Victus 16, written in
 Rust with plain Win32 and GDI+. One exe under 1 MB, no UI framework, no account.
 It connects to nothing; only the optional phone page listens on your own network.
 
+Website: <https://amber-gaming-hub.pages.dev>
+
 ![Dashboard](docs/screenshots/dashboard.png)
 
 ## What it does
